@@ -7,7 +7,6 @@ declare(strict_types=1);
  * 1. Creates a `phase1_complete` database backup.
  * 2. Runs PRAGMA integrity_check on the live database and the new backup.
  * 3. Compares row counts against the pre-Phase-1 snapshot (additive-only check).
- * 4. Copies the license private key into tools/keys/backups with a SHA-256 sum.
  *
  * This operates on the live data directory on purpose. Run it while the POS is
  * idle:
@@ -99,29 +98,6 @@ if (is_file($oldBackup)) {
     echo "Pre-Phase-1 snapshot not found, skipping row comparison.\n";
 }
 echo "\n";
-
-// License key safety copy.
-$keyFile = BASE_PATH . DIRECTORY_SEPARATOR . 'tools' . DIRECTORY_SEPARATOR . 'keys' . DIRECTORY_SEPARATOR . 'private.key';
-if (is_file($keyFile)) {
-    $keyDir = dirname($keyFile) . DIRECTORY_SEPARATOR . 'backups';
-    if (!is_dir($keyDir)) {
-        mkdir($keyDir, 0700, true);
-    }
-    $keyCopy = $keyDir . DIRECTORY_SEPARATOR . 'private-' . date('Ymd_His') . '.key';
-    if (!copy($keyFile, $keyCopy)) {
-        fwrite(STDERR, "Could not copy the private key.\n");
-        $failures++;
-    } else {
-        $keyHash = sha256_file($keyCopy);
-        file_put_contents($keyDir . DIRECTORY_SEPARATOR . 'SHA256SUMS.txt', $keyHash . '  ' . basename($keyCopy) . PHP_EOL, FILE_APPEND);
-        echo "License key copy: {$keyCopy}\n";
-        echo "License key SHA-256: {$keyHash}\n\n";
-        echo "Move this key copy OFF this machine (password manager or encrypted USB) and\n";
-        echo "delete it from tools/keys/backups afterwards. Never ship or commit it.\n\n";
-    }
-} else {
-    echo "No private key at {$keyFile}; nothing to back up.\n\n";
-}
 
 echo $failures === 0 ? "ALL CHECKS PASSED\n" : "{$failures} CHECK(S) FAILED\n";
 exit($failures === 0 ? 0 : 1);

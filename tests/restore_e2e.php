@@ -16,7 +16,6 @@ putenv('SAJI_DATA_PATH=' . $tmp);
 
 require_once __DIR__ . '/../lib.php';
 require_once __DIR__ . '/../lib/security.php';
-require_once __DIR__ . '/../lib/license.php';
 
 $failures = 0;
 $checks = 0;
@@ -75,7 +74,6 @@ try {
     check('safety backup is listed', in_array($safetyName, array_column(backup_list(), 'file'), true));
     check('backup_last_at updated after restore', (string)settings_get('backup_last_at', '') !== '');
     check('settings table still readable', (int)db()->query('SELECT COUNT(*) FROM app_settings')->fetchColumn() > 0);
-    check('license status still works after restore', isset(license_status()['state']));
 
     // A corrupt file must be rejected before the live database is replaced.
     $preRestoreBefore = count(glob(BACKUP_PATH . DIRECTORY_SEPARATOR . 'backup_pre_restore_*.sqlite3') ?: []);

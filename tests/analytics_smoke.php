@@ -14,8 +14,8 @@ putenv('SAJI_DATA_PATH=' . $tmp);
 
 require_once __DIR__ . '/../lib.php';
 require_once __DIR__ . '/../lib/security.php';
-require_once __DIR__ . '/../lib/license.php';
 require_once __DIR__ . '/../lib/analytics.php';
+require_once __DIR__ . '/fixtures.php';
 
 $failures = 0;
 $checks = 0;
@@ -118,8 +118,9 @@ try {
     init_db();
     $pdo = db();
 
-    // Products seeded by init_db: 1 Cement 68000/79000, 2 Wire 210000/245000,
+    // Fixture catalogue: 1 Cement 68000/79000, 2 Wire 210000/245000,
     // 3 PVC 24000/32000, 4 Nails 18000/26000.
+    seed_catalog($pdo);
     $pdo->prepare('INSERT INTO customers(name, phone, email) VALUES(?,?,?)')->execute(['Acme Ltd', '0700000001', 'acme@example.test']);
     $customerId = (int)$pdo->lastInsertId();
 

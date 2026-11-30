@@ -30,11 +30,8 @@
 .cash-flow-chart{display:flex;align-items:flex-end;gap:10px;min-height:220px;margin-top:18px;padding:16px;border-top:1px solid var(--line);overflow-x:auto}.cash-flow-bar{min-width:38px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:180px;gap:6px}.cash-flow-bar span{width:100%;background:var(--teal);border-radius:5px 5px 0 0;min-height:4px}.cash-flow-bar.loss span{background:var(--brand)}.cash-flow-bar small{color:var(--muted);white-space:nowrap}.cash-flow-bar b{font-size:.72rem;white-space:nowrap}
 .supplier-picker{display:flex;gap:8px;align-items:center}.supplier-picker select{flex:1}.supplier-picker button{white-space:nowrap}.supplier-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;grid-column:1/-1}
 
-.license-banner{padding:10px 14px;border-radius:8px;margin-bottom:12px;border:1px solid #f0d48a;background:#fff7e6;color:#7a5200;font-weight:600}
-.license-banner.danger{border-color:#efb6c2;background:#fff1f4;color:#9b1c31}
-.license-status{display:grid;gap:4px;margin-bottom:8px;font-weight:600}
-.license-status small{font-weight:400;color:var(--muted)}
-#licenseKeyInput{width:100%;min-height:96px;border:1px solid var(--line);border-radius:8px;padding:10px;font-family:Consolas,Monaco,monospace;margin-bottom:10px}
+.alert-banner{padding:10px 14px;border-radius:8px;margin-bottom:12px;border:1px solid #f0d48a;background:#fff7e6;color:#7a5200;font-weight:600}
+.alert-banner.danger{border-color:#efb6c2;background:#fff1f4;color:#9b1c31}
 .inline-check{display:flex;align-items:center;gap:8px;font-weight:600}
 .inline-check input{width:auto;min-height:auto}
 .backup-actions{display:flex;gap:6px;flex-wrap:wrap}

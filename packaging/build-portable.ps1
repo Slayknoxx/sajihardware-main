@@ -1,7 +1,9 @@
 param(
     [string]$OutDir = (Join-Path (Split-Path -Parent $PSScriptRoot) 'dist'),
     [switch]$BundlePhp,
-    [string]$PhpSource = 'C:\Program Files\PHP\current'
+    [string]$PhpSource = 'C:\Program Files\PHP\current',
+    [string]$LauncherExe,
+    [string]$IconFile
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,7 +29,7 @@ if (Test-Path $stage) {
 }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
-$exclude = @('.git', 'dist', 'tests', 'tools', 'packaging', 'data', 'kcb-buni-app', 'node_modules', '.env', '.env.example', 'php.ini', 'BACKLOG.md')
+$exclude = @('.git', '.opencode', 'dist', 'tests', 'tools', 'packaging', 'data', 'kcb-buni-app', 'node_modules', '.env', '.env.example', 'php.ini', 'BACKLOG.md')
 Get-ChildItem -Force $root | Where-Object { $exclude -notcontains $_.Name } | ForEach-Object {
     Copy-Item -Path $_.FullName -Destination $stage -Recurse -Force
 }
@@ -47,6 +49,15 @@ Get-ChildItem -Path $stage -Recurse -Directory -Filter '__pycache__' -ErrorActio
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -Path (Join-Path $stage '.gitignore') -Force -ErrorAction SilentlyContinue
 
+# The compiled launcher and its icon come from packaging\build. They are
+# optional so the plain source-only zip can still be produced without csc.
+if ($LauncherExe -and (Test-Path $LauncherExe)) {
+    Copy-Item -Path $LauncherExe -Destination (Join-Path $stage 'saji-pos.exe') -Force
+}
+if ($IconFile -and (Test-Path $IconFile)) {
+    Copy-Item -Path $IconFile -Destination (Join-Path $stage 'saji-pos.ico') -Force
+}
+
 if ($BundlePhp) {
     if (-not (Test-Path $PhpSource)) {
         throw "PHP source folder not found: $PhpSource"
@@ -57,10 +68,24 @@ if ($BundlePhp) {
     (Get-Content $iniPath) -replace '^extension_dir=.*$', 'extension_dir="ext"' | Set-Content -Path $iniPath -Encoding ASCII
 }
 
+# Packages log PHP errors next to the data they belong to instead of stderr,
+# which is invisible when the launcher starts the server without a console.
+$iniPath = Join-Path $stage 'php-runtime.ini'
+if (Test-Path $iniPath) {
+    $iniText = Get-Content $iniPath -Raw
+    if ($iniText -notmatch '(?m)^error_log=') {
+        Add-Content -Path $iniPath -Value 'error_log="data/logs/php-error.log"' -Encoding ASCII
+    }
+}
+
 $launcher = @'
 @echo off
 setlocal
 cd /d "%~dp0"
+if exist "%~dp0saji-pos.exe" (
+  start "" "%~dp0saji-pos.exe"
+  exit /b 0
+)
 if not exist "%~dp0php\php.exe" (
   call "%~dp0run-pos.bat"
   exit /b 0
@@ -75,15 +100,17 @@ Set-Content -Path (Join-Path $stage 'start-saji-pos.bat') -Value $launcher -Enco
 $readme = @"
 SAJI Hardware POS $version - portable build
 
-1. Double-click start-saji-pos.bat
+1. Double-click saji-pos.exe (or start-saji-pos.bat)
 2. Your browser opens at http://127.0.0.1:8000
 3. Default login: admin / admin123
 
 Data is stored in the data folder next to this file. Back it up regularly.
-If port 8000 is already in use, edit start-saji-pos.bat and change both
-occurrences of 8000 to another port (for example 8010).
+If port 8000 is already in use, the launcher automatically tries 8001-8010.
+To stop the server, run saji-pos.exe --stop (or use the Start Menu shortcut
+"Stop SAJI POS Server" when installed).
 
-A one-click Windows installer (.exe) will replace this portable build later.
+A one-click Windows installer (SAJI-POS-$version-setup.exe) is built from this
+same folder by packaging\build-installer.ps1.
 "@
 Set-Content -Path (Join-Path $stage 'README-PORTABLE.txt') -Value $readme -Encoding ASCII
 

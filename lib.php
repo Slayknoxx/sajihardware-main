@@ -366,11 +366,6 @@ function settings_seed(): void
         'logo_path' => LOGO_WEB_PATH,
         'setup_completed' => '0',
         'vat_rate' => (string)VAT_RATE,
-        'license_key' => '',
-        'license_revoked' => '0',
-        'license_last_checkin' => '',
-        'license_last_seen_at' => '',
-        'license_clock_tampered' => '0',
         'backup_auto_enabled' => '1',
         'backup_keep' => '30',
         'backup_last_at' => '',
@@ -386,12 +381,6 @@ function settings_seed(): void
         if (settings_get($key) === null) {
             settings_set($key, $value);
         }
-    }
-    if (settings_get('install_id') === null) {
-        settings_set('install_id', bin2hex(random_bytes(16)));
-    }
-    if (settings_get('trial_started_at') === null) {
-        settings_set('trial_started_at', gmdate('c'));
     }
 }
 
@@ -1112,17 +1101,6 @@ function init_db(): void
     }
     if ((int)$pdo->query('SELECT COUNT(*) FROM customers')->fetchColumn() === 0) {
         $pdo->prepare('INSERT INTO customers(name, phone, email) VALUES(?,?,?)')->execute(['Walk-in Customer', '', COMPANY_EMAIL]);
-    }
-    if ((int)$pdo->query('SELECT COUNT(*) FROM products')->fetchColumn() === 0) {
-        $stmt = $pdo->prepare('INSERT INTO products(sku, barcode, name, category, brand, buying_price, selling_price, quantity, reorder_level) VALUES(?,?,?,?,?,?,?,?,?)');
-        foreach ([
-            ['SH-001', '600001', 'Cement 50kg', 'Building Materials', 'Bamburi', 68000, 79000, 80, 15],
-            ['SH-002', '600002', 'Binding Wire 20kg', 'Steel', 'Generic', 210000, 245000, 25, 5],
-            ['SH-003', '600003', 'PVC Pipe 1 inch', 'Plumbing', 'Pipelife', 24000, 32000, 70, 10],
-            ['SH-004', '600004', 'Roofing Nails 1kg', 'Fasteners', 'Generic', 18000, 26000, 100, 20],
-        ] as $row) {
-            $stmt->execute($row);
-        }
     }
     $pdo->exec("INSERT INTO stock_movements(product_id, quantity_delta, reason, reference)
         SELECT p.id, p.quantity, 'OPENING', 'initial-stock'

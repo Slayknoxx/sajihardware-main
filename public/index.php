@@ -43,7 +43,6 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
         </button>
     </aside>
     <section class="workspace">
-        <div id="licenseBanner" class="license-banner hidden"></div>
         <header class="topbar">
             <div>
                 <h1 id="pageTitle">Dashboard</h1>
@@ -485,16 +484,6 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
                 </div>
                 <button class="primary">Save session and permission settings</button>
             </form>
-            <section id="licensePanel" class="panel settings-panel" style="margin-top:16px">
-                <h2>License</h2>
-                <div id="licenseStatus" class="license-status">Loading…</div>
-                <p class="muted">Paste the license key supplied by your vendor. The key is verified offline against the app's public key.</p>
-                <textarea id="licenseKeyInput" rows="4" placeholder="Paste license key here"></textarea>
-                <div class="button-row">
-                    <button id="activateLicenseBtn" class="primary" type="button">Activate license</button>
-                    <button id="deactivateLicenseBtn" class="secondary" type="button">Remove license</button>
-                </div>
-            </section>
             <form id="brandingForm" class="panel settings-panel admin-only" style="margin-top:16px">
                 <h2>Business profile &amp; branding</h2>
                 <p class="muted">These details appear in the app header and on printed receipts.</p>
@@ -540,7 +529,6 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
             <label>Branch location<input name="branch_location" value="<?= htmlspecialchars($defaultBranch['location'], ENT_QUOTES, 'UTF-8') ?>"></label>
             <label>Branch phone<input name="branch_phone" value="<?= htmlspecialchars($defaultBranch['phone'], ENT_QUOTES, 'UTF-8') ?>"></label>
         </div>
-        <label>License key (optional)<textarea name="license_key" rows="3" placeholder="Paste a license key now, or activate it later from Settings"></textarea></label>
         <div class="button-row">
             <button id="setupLaterBtn" class="secondary" type="button">Later</button>
             <button class="primary">Save and finish</button>

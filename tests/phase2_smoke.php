@@ -14,7 +14,6 @@ putenv('SAJI_DATA_PATH=' . $tmp);
 
 require_once __DIR__ . '/../lib.php';
 require_once __DIR__ . '/../lib/security.php';
-require_once __DIR__ . '/../lib/license.php';
 require_once __DIR__ . '/../lib/import.php';
 
 $failures = 0;

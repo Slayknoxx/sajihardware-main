@@ -14,9 +14,9 @@ putenv('SAJI_DATA_PATH=' . $tmp);
 
 require_once __DIR__ . '/../lib.php';
 require_once __DIR__ . '/../lib/security.php';
-require_once __DIR__ . '/../lib/license.php';
 require_once __DIR__ . '/../lib/analytics.php';
 require_once __DIR__ . '/../lib/stock.php';
+require_once __DIR__ . '/fixtures.php';
 
 $failures = 0;
 $checks = 0;
@@ -52,8 +52,9 @@ try {
     $admin = $pdo->query("SELECT id, username, role FROM users WHERE role = 'ADMIN' ORDER BY id LIMIT 1")->fetch();
     check('an admin account exists for restocking', is_array($admin));
 
+    seed_catalog($pdo);
     $product = $pdo->query('SELECT id, sku, name, quantity, supplied_quantity, buying_price FROM products ORDER BY id LIMIT 1')->fetch();
-    check('a seed product exists', is_array($product));
+    check('a product exists to restock', is_array($product));
 
     $productId = (int)$product['id'];
     $previousQuantity = (int)$product['quantity'];

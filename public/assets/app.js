@@ -1,8 +1,8 @@
 let csrfToken = '';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const api = (action, data, method = 'POST') => fetch(`../api.php?action=${action}`, {method, headers:{'Content-Type':'application/json', ...(csrfToken ? {'X-CSRF-Token':csrfToken} : {})}, body:data ? JSON.stringify(data) : undefined}).then(async r=>{const j=await r.json(); if(!r.ok){const error=new Error(j.error||'Request failed'); error.code=j.code; error.license=j.license; throw error;} return j});
+const api = (action, data, method = 'POST') => fetch(`../api.php?action=${action}`, {method, headers:{'Content-Type':'application/json', ...(csrfToken ? {'X-CSRF-Token':csrfToken} : {})}, body:data ? JSON.stringify(data) : undefined}).then(async r=>{const j=await r.json(); if(!r.ok){const error=new Error(j.error||'Request failed'); error.code=j.code; throw error;} return j});
 const paymentApi = (path, data, method = 'POST') => fetch(`../api/${path}`, {method, credentials:'same-origin', headers:{'Content-Type':'application/json', ...(csrfToken ? {'X-CSRF-Token':csrfToken} : {})}, body:data ? JSON.stringify(data) : undefined}).then(async r=>{const j=await r.json(); if(!r.ok) throw new Error(j.error||'Payment request failed'); return j});
-const state = {user:null, permissions:{}, pages:[], products:[], cart:[], page:'dashboard', license:null, company:null, setupCompleted:true, checkoutKey:null, checkoutPayload:null, auditPage:1, people:{customers:[],suppliers:[]}, cashEntries:[], staff:{employees:[],branches:[]}, customerOptions:[], returnSale:null, poLines:[]};
+const state = {user:null, permissions:{}, pages:[], products:[], cart:[], page:'dashboard', company:null, setupCompleted:true, checkoutKey:null, checkoutPayload:null, auditPage:1, people:{customers:[],suppliers:[]}, cashEntries:[], staff:{employees:[],branches:[]}, customerOptions:[], returnSale:null, poLines:[]};
 const PAYMENT_METHODS = ['Cash', 'M-Pesa', 'Card', 'Bank', 'Mobile Money', 'Voucher', 'Credit'];
 const money = n => `KES ${Number(n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}`;
 const showPaymentLoading = (label='Waiting for M-Pesa confirmation...') => {
@@ -79,7 +79,6 @@ async function boot(){
   try {
     const me = await api('me', null, 'GET');
     csrfToken = me.csrf || csrfToken;
-    state.license = me.license || null;
     state.company = me.company || state.company;
     state.setupCompleted = me.setup_completed !== false;
     state.permissions = me.permissions || {};
@@ -141,7 +140,7 @@ function showApp(){
   qs('#userPill').textContent = `${state.user.full_name || state.user.username} · ${state.user.role}`;
   applyBranding();
   applyRoleVisibility();
-  renderNav(); renderLicenseBanner(); openPage(defaultPage()).catch(err=>toast(err.message));
+  renderNav(); openPage(defaultPage()).catch(err=>toast(err.message));
 }
 function applyBranding(){
   const c = state.company;
@@ -161,35 +160,6 @@ function maybeShowSetup(){
   if (state.setupCompleted || state.user?.role !== 'ADMIN') return;
   const modal = qs('#setupWizard');
   if (modal) modal.classList.remove('hidden');
-}
-function renderLicenseBanner(){
-  const banner = qs('#licenseBanner');
-  if (!banner) return;
-  const l = state.license;
-  if (!l || l.state === 'active') { banner.classList.add('hidden'); return; }
-  let text = l.message || '';
-  let danger = false;
-  if (l.state === 'trial') {
-    text = `Free trial: ${l.days_left} day${l.days_left === 1 ? '' : 's'} left. Activate a license from Settings.`;
-  } else if (l.state === 'grace') {
-    text = `License expired: ${l.days_left} day${l.days_left === 1 ? '' : 's'} of grace remaining. Renew from Settings.`;
-    danger = true;
-  } else if (l.state === 'expired') {
-    text = 'Your license has expired. Enter a renewed key from Settings.';
-    danger = true;
-  } else if (l.state === 'trial_expired') {
-    text = 'Your free trial has ended. Enter a license key from Settings to continue.';
-    danger = true;
-  } else if (l.state === 'revoked' || l.state === 'invalid') {
-    text = l.message || 'This installation is not licensed.';
-    danger = true;
-  } else if (l.state === 'clock_tampered') {
-    text = l.message || 'The system clock appears to have been moved backwards. Correct the date and time, then enter a valid license key.';
-    danger = true;
-  }
-  banner.textContent = text;
-  banner.classList.toggle('danger', danger);
-  banner.classList.remove('hidden');
 }
 function allowedPages(){
   if (state.pages?.length) return state.pages;
@@ -1824,9 +1794,6 @@ async function deleteBackup(file){
 async function loadSettings(){
   const isAdmin = state.user?.role === 'ADMIN';
   qsa('.admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin));
-  qs('#activateLicenseBtn')?.classList.toggle('hidden', !isAdmin);
-  qs('#deactivateLicenseBtn')?.classList.toggle('hidden', !isAdmin);
-  qs('#licenseKeyInput')?.classList.toggle('hidden', !isAdmin);
   if (isAdmin) {
     const config = await api('admin_settings', null, 'GET');
     qs('#sessionTimeoutMinutes').value = config.session_timeout_minutes;
@@ -1839,38 +1806,7 @@ async function loadSettings(){
       qs(`#${prefix}DiscountLimit`).value = permissions.discount_max_percent;
     }
   }
-  renderLicensePanel();
-  try {
-    const r = await api('license_status', null, 'GET');
-    state.license = r.license || state.license;
-  } catch (error) { /* keep last known status */ }
-  renderLicensePanel();
-  renderLicenseBanner();
 }
-function renderLicensePanel(){
-  const target = qs('#licenseStatus');
-  if (!target) return;
-  const l = state.license;
-  if (!l) { target.innerHTML = '<span class="muted">License status unavailable.</span>'; return; }
-  let expires = '—';
-  if (l.expires_at) expires = receiptDate(l.expires_at);
-  else if (l.state === 'trial' || l.state === 'trial_expired') {
-    expires = l.trial_ends_at ? `Trial ends ${receiptDate(l.trial_ends_at)}` : '—';
-  } else if (l.state === 'active') {
-    expires = 'Perpetual';
-  }
-  const rows = [
-    ['Status', l.state],
-    ['Plan', l.plan || 'trial'],
-    ['Customer', l.customer || '—'],
-    ['Expires', expires],
-    ['Days left', String(l.days_left || 0)],
-    ['Machine ID', l.machine_id || '—'],
-  ];
-  if (l.message) rows.push(['Note', l.message]);
-  target.innerHTML = rows.map(([k,v]) => `<div><span class="muted">${esc(k)}</span> ${esc(v)}</div>`).join('');
-}
-
 function syncBrandingForms(){
   const c = state.company;
   if (!c) return;
@@ -1895,17 +1831,12 @@ function syncBrandingForms(){
 async function saveSetup(form, closeModal = true){
   const result = await api('save_setup', formData(form));
   state.company = result.company || state.company;
-  state.license = result.license || state.license;
   state.setupCompleted = result.setup_completed === true;
   if (closeModal) {
     qs('#setupWizard')?.classList.add('hidden');
-    const licenseInput = form.elements['license_key'];
-    if (licenseInput) licenseInput.value = '';
   }
   applyBranding();
   syncBrandingForms();
-  renderLicensePanel();
-  renderLicenseBanner();
   toast('Business profile saved');
 }
 
@@ -1936,7 +1867,7 @@ function renderImportPreview(result){
   if (!target) return;
   const summary = `<p><b>${result.row_count}</b> data row${result.row_count === 1 ? '' : 's'}: ${result.insert} new, ${result.update} update${result.update === 1 ? '' : 's'}, ${result.skip} skipped, <b>${result.errors.length}</b> error${result.errors.length === 1 ? '' : 's'}.</p>`;
   const errors = result.errors.length
-    ? `<div class="license-banner danger">${result.errors.slice(0, 20).map(esc).join('<br>')}${result.errors.length > 20 ? '<br>…' : ''}</div>`
+    ? `<div class="alert-banner danger">${result.errors.slice(0, 20).map(esc).join('<br>')}${result.errors.length > 20 ? '<br>…' : ''}</div>`
     : '';
   const rows = (result.rows || []).map(row => `<tr><td>${esc(row.line)}</td><td class="import-action-${esc(row.action)}">${esc(row.action)}</td><td>${esc(row.summary)}</td><td>${esc(row.message)}</td></tr>`).join('');
   target.innerHTML = summary + errors + (rows ? `<table><thead><tr><th>Line</th><th>Action</th><th>Row</th><th>Note</th></tr></thead><tbody>${rows}</tbody></table>` : '');
@@ -1981,29 +1912,10 @@ qs('#loginForm').onsubmit=async e=>{
     state.user = result.user;
     state.permissions = result.permissions || {};
     state.pages = result.pages || [];
-    state.license = result.license || state.license;
     state.company = result.company || state.company;
     state.setupCompleted = result.setup_completed !== false;
     showApp();
     maybeShowSetup();
-  }catch(err){toast(err.message)}
-};
-qs('#activateLicenseBtn').onclick=async()=>{
-  const key = qs('#licenseKeyInput').value.trim();
-  if (!key) return toast('Paste a license key first');
-  try{
-    const r = await api('license_activate', {key});
-    state.license = r.license;
-    qs('#licenseKeyInput').value = '';
-    renderLicensePanel(); renderLicenseBanner(); toast('License activated');
-  }catch(err){toast(err.message)}
-};
-qs('#deactivateLicenseBtn').onclick=async()=>{
-  if (!window.confirm('Remove the license from this installation?')) return;
-  try{
-    const r = await api('license_deactivate', {});
-    state.license = r.license;
-    renderLicensePanel(); renderLicenseBanner(); toast('License removed');
   }catch(err){toast(err.message)}
 };
 qs('#backupRefreshBtn').onclick=()=>loadBackups().catch(error=>toast(error.message));

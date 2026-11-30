@@ -12,8 +12,7 @@ Local web-based POS for **SAJI HARDWARE LTD** . It uses PHP, HTML, CSS, JavaScri
 - Responsive touchscreen-friendly sales screen.
 - White-label branding: company name, logo, contact details, receipt footer, and
   brand colour are configurable and applied to the app shell and printed receipts.
-- First-run setup wizard for the business profile, first branch, and optional
-  license activation.
+- First-run setup wizard for the business profile and first branch.
 - CSV import for products, customers, and suppliers with preview, duplicate
   handling, and all-or-nothing commits.
 - Product catalog with SKU, barcode, image path, barcode image path, category, branch, warehouse, buying price, selling price, stock, and reorder level.
@@ -40,9 +39,9 @@ Local web-based POS for **SAJI HARDWARE LTD** . It uses PHP, HTML, CSS, JavaScri
 
 ## Phase 1 — Completed
 
-Phase 1 delivered the core security, licensing, and backup work. White-label
-branding, the setup wizard, and CSV import followed in Phase 2 (below). See
-`BACKLOG.md` for everything still open.
+Phase 1 delivered the core security and backup work. White-label branding, the
+setup wizard, and CSV import followed in Phase 2 (below). See `BACKLOG.md` for
+everything still open.
 
 ### Security
 
@@ -63,21 +62,7 @@ branding, the setup wizard, and CSV import followed in Phase 2 (below). See
 - Database exception details are no longer returned to clients; they are written
   to `data/logs/app.log` instead.
 - Blank `.env` entries no longer override built-in defaults (for example an empty
-  `LICENSE_PUBLIC_KEY` falls back to the embedded key).
-
-### Licensing
-
-- 14-day local trial with a 7-day grace period after a paid license expires.
-- Offline license keys are Ed25519-signed: `<payload>.<signature>` in base64url.
-  The application ships only the public key in `config.php`; the private key stays
-  in `tools/keys/` and must never be copied to a customer machine.
-- Optional machine binding and an optional best-effort phone-home/revocation check
-  through `LICENSE_SERVER_URL`. Leaving it blank keeps the install fully offline.
-- Clock-rollback guard persists `license_clock_tampered`. The anchor advances at
-  most one day at a time, so a forward clock jump followed by a correction is not
-  misread as tampering. A valid activation clears the flag.
-- Invalid, tampered, expired, revoked, wrong-machine, and trial-expired keys are
-  all covered by `tests/license_states.php`.
+  `COMPANY_NAME` falls back to the built-in value).
 
 ### Backups And Restore
 
@@ -92,16 +77,30 @@ branding, the setup wizard, and CSV import followed in Phase 2 (below). See
 
 ### Packaging And Release
 
+- `powershell -ExecutionPolicy Bypass -File packaging\build-installer.ps1`
+  produces the one-click installer `dist/SAJI-POS-<version>-setup.exe` from the
+  bundled-PHP portable build, signs it, and rewrites `dist/SHA256SUMS.txt`.
+- The script compiles `packaging/launcher/SajiPosLauncher.cs` into
+  `saji-pos.exe`, which starts the bundled server on the first free port
+  (8000–8010), waits for it to answer, opens the browser, and supports `--stop`.
+- The installer places the app in `Program Files\SAJI-POS` and grants standard
+  users write access to `data`, `data\backups`, `data\logs`, and
+  `public\uploads`. The database stays in `data` across upgrades, and the
+  uninstaller asks before deleting it.
+- Signing uses the newest code-signing certificate in `Cert:\CurrentUser\My`.
+  If there is none, a self-signed development certificate is created, so
+  Windows still shows "Unknown publisher" until a purchased OV/EV certificate is
+  installed. Pass `-CertThumbprint <thumbprint>` to pick a specific certificate
+  and `-SkipSign` to build unsigned. The public certificate is exported to
+  `dist/SAJI-POS-code-signing.cer`.
 - `powershell -ExecutionPolicy Bypass -File packaging\build-portable.ps1`
-  creates `dist/SAJI-POS-<version>.zip` plus `dist/SHA256SUMS.txt`.
-- Add `-BundlePhp` to produce `dist/SAJI-POS-<version>-with-php.zip` with a local
-  PHP runtime included.
+  still creates `dist/SAJI-POS-<version>.zip` on its own; add `-BundlePhp` to
+  include a local PHP runtime.
 - The launcher starts `php.exe` minimized (not `php-win.exe`, which cannot host
   the built-in server on PHP 8.5), disables OPcache, and uses the `SAJIPOSID`
   session cookie.
-- Packages exclude `tools/`, `tests/`, `data/`, `.env`, signing keys, and
-  `BACKLOG.md`.
-- A signed Windows `.exe` installer is Phase 1.5.
+- Packages exclude `tools/`, `tests/`, `data/`, `.env`, `.opencode`, signing
+  keys, and `BACKLOG.md`.
 
 ### Phase 1 Test Suites
 
@@ -110,7 +109,6 @@ Run from the project root with the bundled runtime config:
 ```powershell
 php -c .\php-runtime.ini tests\phase1_smoke.php
 php -c .\php-runtime.ini tests\restore_e2e.php
-php -c .\php-runtime.ini tests\license_states.php
 ```
 
 The HTTP suite starts and stops its own server on port 8011:
@@ -123,20 +121,9 @@ To run it against an already-running server, start
 `php -c .\php-runtime.ini -S 127.0.0.1:8011 router.php` and run
 `tests\http_smoke.ps1` directly.
 
-Coverage at completion: 17 Phase 1 smoke checks, 16 restore checks, 17 licensing
-state checks, and HTTP checks (including traversal, CSRF, immediate login,
-backup/restore, CSV import, and password-reset endpoints).
-
-### Issue A License
-
-```powershell
-php -c .\php-runtime.ini tools\make_license.php keygen
-php -c .\php-runtime.ini tools\make_license.php issue --customer="Shop Name" --pin=P051234567X --plan=standard --days=365
-```
-
-Paste the printed key into **Settings → License**. `keygen` is run once; keep
-`tools/keys/private.key` secret and out of the packaged build. Move the private
-key off the build machine and delete local copies once customer keys are issued.
+Coverage at completion: 11 Phase 1 smoke checks, 16 restore checks, and HTTP
+checks (including traversal, CSRF, immediate login, backup/restore, CSV import,
+and password-reset endpoints).
 
 ## Phase 2 — Completed
 
@@ -152,10 +139,12 @@ key off the build machine and delete local copies once customer keys are issued.
 ### First-Run Setup Wizard
 
 - After an admin signs in, the setup wizard opens while `setup_completed` is not `1`.
-- It collects the business profile, the first branch, and an optional license key,
-  then saves everything through the `save_setup` API action.
+- It collects the business profile and the first branch, then saves everything
+  through the `save_setup` API action.
 - **Later** hides the wizard without marking setup complete, so it returns on the
   next sign-in.
+- The product catalogue starts empty. Add products on the **Products** page or
+  import them in bulk from **Admin → CSV import**; no demo products are created.
 
 ### CSV Import
 
@@ -652,14 +641,13 @@ saji_hardware_pos_web/
     callback.php           KCB callback endpoint; only this marks M-Pesa sales paid
     payment_status.php     Frontend polling endpoint
     schema.sql             MySQL database tables for payment verification
-  config.php               Company details, licensing constants, integration placeholders
+  config.php               Company details, integration placeholders
   lib.php                  SQLite connection, schema, auth helpers, backups
   router.php               Router for the built-in server with traversal guard
   lib/
     analytics.php         Business analytics periods, KPIs, and reports
     exports.php           Current-data CSV exports
     import.php            CSV templates, parsing, validation/preview, commit
-    license.php            License states, clock guard, activation, check-in
     cashflow.php           Cash-flow ledger and admin entry editing
     people.php             Customer and supplier record editing
     products.php           Existing product price and detail editing
@@ -669,11 +657,17 @@ saji_hardware_pos_web/
     stock.php              Restocking and stock movement history
   tests/                   Phase 1–5 regression suites and helpers
   tools/
-    make_license.php       Issues signed offline license keys
     reset_password.php     Break-glass CLI password recovery
-    phase1_snapshot.php    Backup/integrity/key snapshot helper
+    phase1_snapshot.php    Backup/integrity snapshot helper
   packaging/
+    build-installer.ps1    Installer builder: launcher, signing, checksums
     build-portable.ps1     Portable ZIP builder (optional bundled PHP)
+    saji-pos.iss           Inno Setup 6 script for the Windows installer
+    make-icon.ps1          Builds saji-pos.ico from the logo
+    sign-file.ps1          Authenticode signing helper
+    sign-tool.cmd          Inno Setup SignTool wrapper
+    launcher/
+      SajiPosLauncher.cs   saji-pos.exe source (starts server, opens browser)
   .env.example             Environment template (no secrets)
   BACKLOG.md               Deferred work and completed-work reference
   data/

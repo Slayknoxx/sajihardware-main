@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/lib/security.php';
-require_once __DIR__ . '/lib/license.php';
 require_once __DIR__ . '/lib/import.php';
 require_once __DIR__ . '/lib/analytics.php';
 require_once __DIR__ . '/lib/stock.php';
@@ -86,7 +85,6 @@ try {
         json_response([
             'user' => $_SESSION['user'],
             'csrf' => security_csrf_token(),
-            'license' => license_status(),
             'company' => company_profile(),
             'setup_completed' => (string)(settings_get('setup_completed', '0') ?? '0') === '1',
             'permissions' => role_permissions_config()[$user['role']] ?? [],
@@ -100,18 +98,10 @@ try {
     }
     if ($action === 'me') {
         $me = session_current_user();
-        if ($me) {
-            try {
-                license_checkin();
-            } catch (Throwable $e) {
-                app_log('Session check error: ' . $e->getMessage());
-            }
-        }
         json_response([
             'user' => $me,
             'company' => company_profile(),
             'csrf' => security_csrf_token(),
-            'license' => license_status(),
             'version' => APP_VERSION,
             'setup_completed' => (string)(settings_get('setup_completed', '0') ?? '0') === '1',
             'permissions' => $me ? (role_permissions_config()[$me['role']] ?? []) : [],
@@ -212,35 +202,8 @@ try {
 
     integrity_check_if_due();
 
-    // Safety net: keep taking automatic backups even if the license has lapsed.
+    // Safety net: keep taking automatic backups.
     backup_auto_maybe();
-
-    // Actions that must remain reachable while unlicensed so an admin can activate.
-    $licenseExempt = ['license_status', 'license_activate', 'license_deactivate', 'save_setup', 'reset_user_password', 'admin_settings', 'save_role_settings', 'save_settings', 'backup', 'backup_list', 'backup_download', 'backup_delete', 'backup_restore'];
-    if (!in_array($action, $licenseExempt, true)) {
-        license_require();
-    }
-
-    if ($action === 'license_status') {
-        json_response(['license' => license_status(), 'version' => APP_VERSION]);
-    }
-
-    if ($action === 'license_activate') {
-        require_role(['ADMIN']);
-        $d = input_json();
-        try {
-            $status = license_activate((string)($d['key'] ?? ''));
-        } catch (InvalidArgumentException $e) {
-            json_response(['error' => $e->getMessage()], 400);
-        }
-        json_response(['ok' => true, 'license' => $status]);
-    }
-
-    if ($action === 'license_deactivate') {
-        require_role(['ADMIN']);
-        license_deactivate();
-        json_response(['ok' => true, 'license' => license_status()]);
-    }
 
     if ($action === 'dashboard') {
         $pdo = db();
@@ -1476,21 +1439,11 @@ try {
             }
         }
 
-        $licenseKey = trim((string)($d['license_key'] ?? ''));
-        if ($licenseKey !== '') {
-            try {
-                license_activate($licenseKey);
-            } catch (InvalidArgumentException $e) {
-                json_response(['error' => $e->getMessage()], 400);
-            }
-        }
-
         settings_set('setup_completed', '1');
         audit($user['username'], 'SAVE_SETUP', $name);
         json_response([
             'ok' => true,
             'company' => company_profile(),
-            'license' => license_status(),
             'setup_completed' => true,
         ]);
     }

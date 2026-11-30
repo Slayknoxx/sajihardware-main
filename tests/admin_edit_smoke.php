@@ -19,7 +19,6 @@ putenv('SAJI_DATA_PATH=' . $tmp);
 
 require_once __DIR__ . '/../lib.php';
 require_once __DIR__ . '/../lib/security.php';
-require_once __DIR__ . '/../lib/license.php';
 require_once __DIR__ . '/../lib/admin.php';
 
 $failures = 0;
@@ -73,6 +72,10 @@ try {
     $pdo->prepare('INSERT INTO products(sku, barcode, name, category, brand, image_path, barcode_image_path, warehouse, branch, buying_price, selling_price, quantity, reorder_level, supplier_id, supplied_quantity, vat_rate) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
         ->execute(['AE-001', '700001', 'Admin Test Cement', 'Building', 'TestBrand', '', '', 'Main', 'Main', 68000, 79000, 10, 5, $supplierId, 10, 0.16]);
     $productId = (int)$pdo->lastInsertId();
+
+    // A second product so the duplicate-SKU check has a real collision.
+    $pdo->prepare('INSERT INTO products(sku, name, category, buying_price, selling_price, quantity, reorder_level) VALUES(?,?,?,?,?,?,?)')
+        ->execute(['SH-001', 'Existing Product', 'Building', 10000, 15000, 1, 1]);
 
     // ── detail loading ───────────────────────────────────────────────────────
     $detail = admin_product_detail($productId);

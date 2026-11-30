@@ -1,14 +1,23 @@
 @echo off
 cd /d "%~dp0"
 
-set "PHP_EXE="
-if exist "C:\xampp\php\php.exe" set "PHP_EXE=C:\xampp\php\php.exe"
-if exist "C:\laragon\bin\php\php-8.3.0-Win32-vs16-x64\php.exe" set "PHP_EXE=C:\laragon\bin\php\php-8.3.0-Win32-vs16-x64\php.exe"
-if exist "C:\wamp64\bin\php" for /d %%D in ("C:\wamp64\bin\php\php*") do if exist "%%D\php.exe" set "PHP_EXE=%%D\php.exe"
-if "%PHP_EXE%"=="" for /f "delims=" %%P in ('where php 2^>nul') do if "%PHP_EXE%"=="" set "PHP_EXE=%%P"
+rem Another project's machine-wide PHP config can override extension_dir and
+rem stop SQLite from loading. Point PHP at an empty scan directory so only
+rem php-runtime.ini is used.
+set "PHP_INI_SCAN_DIR=%~dp0php-conf.d"
 
-if "%PHP_EXE%"=="" (
-  echo PHP was not found. Install XAMPP, Laragon, WampServer, or PHP for Windows.
+rem Pick the first PHP build that can actually load SQLite. Checking the DLL
+rem exists is not enough: a thread-safe PHP with non-thread-safe DLLs, or a
+rem different build, fails at startup.
+set "PHP_EXE="
+for /f "delims=" %%P in ('where php 2^>nul') do if not defined PHP_EXE call :try_php "%%P"
+if not defined PHP_EXE call :try_php "C:\xampp\php\php.exe"
+if not defined PHP_EXE call :try_php "C:\laragon\bin\php\php-8.3.0-Win32-vs16-x64\php.exe"
+if not defined PHP_EXE for /d %%D in ("C:\wamp64\bin\php\php*") do if not defined PHP_EXE call :try_php "%%D\php.exe"
+
+if not defined PHP_EXE (
+  echo No PHP build with working SQLite was found.
+  echo Install XAMPP, Laragon, WampServer, or PHP for Windows, then run this file again.
   pause
   exit /b 1
 )
@@ -16,9 +25,9 @@ if "%PHP_EXE%"=="" (
 for %%I in ("%PHP_EXE%") do set "PHP_DIR=%%~dpI"
 set "PHP_DIR=%PHP_DIR:~0,-1%"
 
-if not exist "%PHP_DIR%\ext\php_sqlite3.dll" (
-  echo SQLite DLLs were not found in "%PHP_DIR%\ext".
-  echo Install a full PHP build or enable SQLite in your XAMPP/Laragon/Wamp PHP folder.
+netstat -ano | findstr /C:":8000 " | findstr /C:"LISTENING" >nul
+if not errorlevel 1 (
+  echo Port 8000 is already in use. Close the old SAJI POS Server window, then run this file again.
   pause
   exit /b 1
 )
@@ -48,5 +57,27 @@ if not exist "%PHP_DIR%\ext\php_sqlite3.dll" (
 
 rem Always use php.exe: php-win.exe cannot host PHP's built-in web server.
 start "SAJI POS Server" /min "%PHP_EXE%" -c "%~dp0php-runtime.ini" -S 127.0.0.1:8000 router.php
-timeout /t 2 /nobreak >nul
+ping -n 3 127.0.0.1 >nul
 start "" "http://127.0.0.1:8000"
+exit /b 0
+
+:try_php
+rem Accept the first candidate whose SQLite extension actually loads.
+if "%~1"=="" exit /b 0
+if not exist "%~1" exit /b 0
+for %%I in ("%~1") do set "TRY_DIR=%%~dpI"
+set "TRY_DIR=%TRY_DIR:~0,-1%"
+if not exist "%TRY_DIR%\ext\php_sqlite3.dll" exit /b 0
+> "%TEMP%\saji_php_probe.ini" (
+  echo extension_dir="%TRY_DIR%\ext"
+  echo extension=pdo_sqlite
+  echo extension=sqlite3
+)
+"%~1" -c "%TEMP%\saji_php_probe.ini" -r "exit(extension_loaded('pdo_sqlite')?0:1);" >nul 2>nul
+if errorlevel 1 (
+  del "%TEMP%\saji_php_probe.ini" >nul 2>nul
+  exit /b 0
+)
+del "%TEMP%\saji_php_probe.ini" >nul 2>nul
+set "PHP_EXE=%~1"
+exit /b 0

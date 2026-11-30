@@ -32,7 +32,6 @@ try {
     # 2. Session + CSRF token issued by /me
     $me = Invoke-RestMethod -Uri "${base}?action=me" -SessionVariable session
     Assert 'me returns csrf token' ([bool]$me.csrf)
-    Assert 'me returns license status' ([bool]$me.license)
     Assert 'me returns version' ([bool]$me.version)
 
     # 3. Login (exempt from CSRF) and read the returned token
@@ -57,13 +56,7 @@ try {
     $dashboard = Invoke-RestMethod -Uri "${base}?action=dashboard" -Method Post -Body '{}' -ContentType 'application/json' -WebSession $session -Headers $headers
     Assert 'dashboard is available immediately after login' ($null -ne $dashboard.today)
 
-    # 8. License endpoints
-    $license = Invoke-RestMethod -Uri "${base}?action=license_status" -WebSession $session -Headers $headers
-    Assert 'license_status returns state' ([bool]$license.license.state)
-    Assert 'trial or licensed state is valid' ($license.license.valid -eq $true) "state=$($license.license.state)"
-    Assert 'license reports clock guard field' ($null -ne $license.license.clock_tampered)
-
-    # 9. Backup listing
+    # 8. Backup listing
     $backups = Invoke-RestMethod -Uri "${base}?action=backup_list" -WebSession $session -Headers $headers
     Assert 'backup_list returns backups' ($backups.backups.Count -gt 0)
     Assert 'backup_list returns auto setting' ($null -ne $backups.auto_enabled)

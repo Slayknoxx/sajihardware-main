@@ -3,16 +3,28 @@
 Remaining deferred work for SAJI Hardware POS. Completed work is summarized at
 the bottom for reference.
 
-## Licensing
+## Licensing (removed in 1.3.0)
 
-- [ ] **License server / phone-home endpoint**
-  - Client check-in exists but `LICENSE_SERVER_URL` is blank, so installs stay
-    fully offline. Decide whether to run a server or keep offline-only.
-  - If added: revoke-by-license-id, reissue, and an audit trail per check-in.
+The app no longer gates any screen or API action behind a trial or license key.
+The whole feature is deferred until there is a reason to sell time-limited or
+machine-bound installs again.
 
-- [ ] **Machine binding policy**
-  - Binding is implemented but optional (`machine` field in the signed payload).
-    Decide whether new keys bind by default and how re-hosting is handled.
+- [ ] **Restore licensing and activation**
+  - Removed: the 14-day trial, 7-day grace period, Ed25519 offline keys, machine
+    binding, optional phone-home check-in, clock-rollback guard, the Settings
+    license panel, the setup-wizard license field, and the `license_status` /
+    `license_activate` / `license_deactivate` API actions.
+  - To bring it back: restore `lib/license.php`, the `LICENSE_*` constants in
+    `config.php`, the `license_*` settings defaults, the API actions and the
+    gate that blocks non-exempt actions, the admin Settings panel and banner,
+    the `license` field in the login/`me` responses, and
+    `tests/license_states.php`.
+  - Decide first whether the product is sold as a one-time install (the current
+    plan) or a time-limited subscription, because that changes the key payload
+    and the renewal/support workflow.
+  - The old private signing key is still in the local, git-ignored `tools/keys/`
+    folder. Do not ship or commit it; it is only useful if the old key format is
+    reused.
 
 ## Packaging
 
@@ -40,9 +52,8 @@ Closed in Phase 6 — see "Completed in Phase 6" below.
 - [x] **White-label branding** — company profile fields (name, email, phone,
       location, tagline, logo path, receipt footer, brand colour) are stored in
       `app_settings` and rendered by the app shell, receipts, and quotations.
-- [x] **First-run setup wizard** — collected business profile, first branch, and
-      optional license activation; auto-opens for admins until `setup_completed`
-      is set.
+- [x] **First-run setup wizard** — collected business profile and first branch;
+      auto-opens for admins until `setup_completed` is set.
 - [x] **CSV import** — products, customers, and suppliers with templates,
       preview, skip/update duplicate handling, and transactional commits.
 - [x] **Test coverage** — `tests/phase2_smoke.php`,
@@ -194,6 +205,7 @@ Closed in Phase 6 — see "Completed in Phase 6" below.
   authentication update; login no longer forces a password-change screen.
 - Clock-rollback guard (`license_clock_tampered`), with a capped anchor so a
   forward clock jump followed by a correction is not misread as a rollback.
+  Removed in 1.3.0 together with licensing.
 - Router denies path traversal and only exposes an explicit API whitelist,
   including when running under the PHP built-in server (no `.htaccess`).
 - Backup restore validates SQLite integrity and required tables before the live
@@ -203,7 +215,8 @@ Closed in Phase 6 — see "Completed in Phase 6" below.
 - Database error details (`PDOException`) are no longer returned to clients.
 - Blank `.env` entries fall back to built-in defaults instead of overriding them.
 - End-to-end restore test (`tests/restore_e2e.php`).
-- Licensing state test (`tests/license_states.php`).
+- Licensing state test (`tests/license_states.php`), removed in 1.3.0 together
+  with licensing.
 - Deny-all `.htaccess` rules for `data/`, `tools/`, `scripts/`, `lib/`, `tests/`,
   `packaging/`, `api/config.php`, and the project root.
 - Portable build: `SHA256SUMS.txt`, bundled-PHP ZIP.
