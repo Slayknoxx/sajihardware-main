@@ -1,8 +1,8 @@
-CREATE DATABASE IF NOT EXISTS saji_payments
+CREATE DATABASE IF NOT EXISTS dukani_payments
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
-USE saji_payments;
+USE dukani_payments;
 
 CREATE TABLE IF NOT EXISTS payments (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

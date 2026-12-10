@@ -9,7 +9,7 @@ param(
 )
 
 # Builds the Windows installer:
-#   1. compiles the launcher (saji-pos.exe) and the app icon
+#   1. compiles the launcher (dukani-pos.exe) and the app icon
 #   2. stages the portable build with the bundled PHP runtime
 #   3. compiles the Inno Setup installer, signing setup.exe and the uninstaller
 #   4. writes SHA256SUMS.txt for the release artifacts
@@ -31,10 +31,10 @@ if ($configText -notmatch "define\('APP_VERSION',\s*'([^']+)'\)") {
     throw 'APP_VERSION was not found in config.php.'
 }
 $version = $Matches[1]
-Write-Host "Building SAJI Hardware POS $version installer" -ForegroundColor Cyan
+Write-Host "Building Dukani POS $version installer" -ForegroundColor Cyan
 
 # --- icon -------------------------------------------------------------------
-$iconPath = Join-Path $buildDir 'saji-pos.ico'
+$iconPath = Join-Path $buildDir 'dukani-pos.ico'
 & (Join-Path $PSScriptRoot 'make-icon.ps1') -OutFile $iconPath
 if (-not (Test-Path $iconPath)) {
     throw "Icon generation failed: $iconPath"
@@ -45,10 +45,10 @@ $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) {
     throw "csc.exe was not found at $csc. The .NET Framework 4 compiler is required."
 }
-$launcherExe = Join-Path $buildDir 'saji-pos.exe'
+$launcherExe = Join-Path $buildDir 'dukani-pos.exe'
 & $csc /nologo /target:winexe /optimize+ /win32icon:$iconPath /out:$launcherExe `
     /reference:System.dll /reference:System.Windows.Forms.dll `
-    (Join-Path $PSScriptRoot 'launcher\SajiPosLauncher.cs')
+    (Join-Path $PSScriptRoot 'launcher\DukaniPosLauncher.cs')
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $launcherExe)) {
     throw "Launcher compilation failed (csc exit code $LASTEXITCODE)."
 }
@@ -85,7 +85,7 @@ if (-not $SkipSign) {
             Write-Host 'No code-signing certificate found; creating a self-signed development certificate.' -ForegroundColor Yellow
             $certificate = New-SelfSignedCertificate `
                 -Type CodeSigningCert `
-                -Subject 'CN=SAJI Hardware Ltd (Development), O=SAJI Hardware Ltd, C=KE' `
+                -Subject 'CN=Dukani POS (Development), O=Dukani POS, C=KE' `
                 -KeyUsage DigitalSignature `
                 -KeyExportPolicy NonExportable `
                 -NotAfter (Get-Date).AddYears(3) `
@@ -108,9 +108,9 @@ if (-not $NoBundlePhp) {
 }
 & (Join-Path $PSScriptRoot 'build-portable.ps1') @portableArgs
 
-$stage = Join-Path $OutDir 'SAJI-POS'
-if (-not (Test-Path (Join-Path $stage 'saji-pos.exe'))) {
-    throw 'The staged build is missing saji-pos.exe.'
+$stage = Join-Path $OutDir 'Dukani-POS'
+if (-not (Test-Path (Join-Path $stage 'dukani-pos.exe'))) {
+    throw 'The staged build is missing dukani-pos.exe.'
 }
 
 # --- compile installer ------------------------------------------------------
@@ -121,29 +121,29 @@ $isccArgs = @(
     "/DAppIcon=$iconPath"
 )
 
-$previousThumbprint = $env:SAJI_SIGN_THUMBPRINT
-$previousTimestamp = $env:SAJI_SIGN_TIMESTAMP
+$previousThumbprint = $env:DUKANI_SIGN_THUMBPRINT
+$previousTimestamp = $env:DUKANI_SIGN_TIMESTAMP
 try {
     if ($certificate) {
-        $env:SAJI_SIGN_THUMBPRINT = $certificate.Thumbprint
-        $env:SAJI_SIGN_TIMESTAMP = $TimestampUrl
+        $env:DUKANI_SIGN_THUMBPRINT = $certificate.Thumbprint
+        $env:DUKANI_SIGN_TIMESTAMP = $TimestampUrl
         $signTool = Join-Path $PSScriptRoot 'sign-tool.cmd'
-        $isccArgs += '/DSignToolName=sajisign'
-        $isccArgs += "/Ssajisign=`"$signTool `$f`""
+        $isccArgs += '/DSignToolName=dukanisign'
+        $isccArgs += "/Sdukanisign=`"$signTool `$f`""
     }
 
-    $isccArgs += (Join-Path $PSScriptRoot 'saji-pos.iss')
+    $isccArgs += (Join-Path $PSScriptRoot 'dukani-pos.iss')
     & $IsccPath @isccArgs
     if ($LASTEXITCODE -ne 0) {
         throw "Inno Setup failed with exit code $LASTEXITCODE."
     }
 }
 finally {
-    $env:SAJI_SIGN_THUMBPRINT = $previousThumbprint
-    $env:SAJI_SIGN_TIMESTAMP = $previousTimestamp
+    $env:DUKANI_SIGN_THUMBPRINT = $previousThumbprint
+    $env:DUKANI_SIGN_TIMESTAMP = $previousTimestamp
 }
 
-$setupExe = Join-Path $OutDir "SAJI-POS-$version-setup.exe"
+$setupExe = Join-Path $OutDir "Dukani-POS-$version-setup.exe"
 if (-not (Test-Path $setupExe)) {
     throw "Installer was not created: $setupExe"
 }
@@ -160,15 +160,15 @@ if ($certificate) {
     Write-Host ("Signature: {0} (certificate {1})" -f $signature.Status, $signature.SignerCertificate.Thumbprint)
 
     # Publish the public certificate so customers can inspect the signature.
-    $cerPath = Join-Path $OutDir 'SAJI-POS-code-signing.cer'
+    $cerPath = Join-Path $OutDir 'Dukani-POS-code-signing.cer'
     Export-Certificate -Cert $certificate -FilePath $cerPath -Type CERT -Force | Out-Null
     Write-Host "Exported public certificate to $cerPath"
 }
 
 # --- checksums --------------------------------------------------------------
 $artifacts = @()
-$artifacts += Get-ChildItem -Path $OutDir -Filter "SAJI-POS-$version*.zip" -File
-$artifacts += Get-ChildItem -Path $OutDir -Filter "SAJI-POS-$version-setup.exe" -File
+$artifacts += Get-ChildItem -Path $OutDir -Filter "Dukani-POS-$version*.zip" -File
+$artifacts += Get-ChildItem -Path $OutDir -Filter "Dukani-POS-$version-setup.exe" -File
 $artifacts = $artifacts | Sort-Object -Property Name -Unique
 
 $checksumLines = foreach ($artifact in $artifacts) {

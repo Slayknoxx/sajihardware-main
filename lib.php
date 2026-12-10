@@ -360,7 +360,7 @@ function settings_seed(): void
         'company_email' => COMPANY_EMAIL,
         'company_location' => COMPANY_LOCATION,
         'company_phone' => '',
-        'company_tagline' => 'Hardware, tools and building materials',
+        'company_tagline' => 'Point of sale for growing shops',
         'receipt_footer' => 'Thank you for shopping with ' . COMPANY_NAME . '.',
         'brand_color' => '#a70437',
         'logo_path' => LOGO_WEB_PATH,
@@ -675,7 +675,7 @@ function verify_password_local(string $password, string $hash): bool
  */
 function generate_temp_password(): string
 {
-    return 'Saji-' . bin2hex(random_bytes(5)) . '!';
+    return 'Dukani-' . bin2hex(random_bytes(5)) . '!';
 }
 
 function ensure_table_columns(string $table, array $columns): void
@@ -1099,9 +1099,6 @@ function init_db(): void
     if ((int)$pdo->query('SELECT COUNT(*) FROM branches')->fetchColumn() === 0) {
         $pdo->prepare('INSERT INTO branches(name, location, phone) VALUES(?,?,?)')->execute(['Main', COMPANY_LOCATION, '']);
     }
-    if ((int)$pdo->query('SELECT COUNT(*) FROM customers')->fetchColumn() === 0) {
-        $pdo->prepare('INSERT INTO customers(name, phone, email) VALUES(?,?,?)')->execute(['Walk-in Customer', '', COMPANY_EMAIL]);
-    }
     $pdo->exec("INSERT INTO stock_movements(product_id, quantity_delta, reason, reference)
         SELECT p.id, p.quantity, 'OPENING', 'initial-stock'
         FROM products p
@@ -1345,7 +1342,7 @@ function backup_auto_maybe(): void
 }
 
 /**
- * Reject files that are not intact SAJI POS databases before live data is
+ * Reject files that are not intact Dukani POS databases before live data is
  * replaced. Runs before the pre-restore safety copy so a bad upload cannot
  * consume a backup slot or leave a half-restored database.
  */
@@ -1366,7 +1363,7 @@ function backup_validate_file(string $path): void
                 $result = $stmt->execute();
                 $found = $result instanceof SQLite3Result ? $result->fetchArray(SQLITE3_ASSOC) : false;
                 if (!$found) {
-                    throw new RuntimeException('That file is not a complete SAJI POS backup (missing ' . $table . ').');
+                    throw new RuntimeException('That file is not a complete Dukani POS backup (missing ' . $table . ').');
                 }
             }
         } finally {
@@ -1375,7 +1372,7 @@ function backup_validate_file(string $path): void
     } catch (RuntimeException $e) {
         throw $e;
     } catch (Throwable $e) {
-        throw new RuntimeException('That file is not a readable SAJI POS backup.');
+        throw new RuntimeException('That file is not a readable Dukani POS backup.');
     }
 }
 

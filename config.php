@@ -61,11 +61,11 @@ if (!function_exists('env_int')) {
     }
 }
 
-define('APP_NAME', 'SAJI HARDWARE POS');
-define('APP_VERSION', '1.3.0');
-define('COMPANY_NAME', 'SAJI HARDWARE LTD');
-define('COMPANY_EMAIL', 'sajihardwareltd@gmail.com');
-define('COMPANY_LOCATION', 'Kanduyi - Webuye Road');
+define('APP_NAME', 'Dukani POS');
+define('APP_VERSION', '1.3.1');
+define('COMPANY_NAME', 'Dukani POS');
+define('COMPANY_EMAIL', 'sales@dukanipos.co.ke');
+define('COMPANY_LOCATION', 'Nairobi, Kenya');
 define('VAT_RATE', 0.16);
 
 /**
@@ -108,10 +108,10 @@ define('EXPENSE_CATEGORIES', [
 
 define('BASE_PATH', __DIR__);
 // These overrides exist so tests can run against an isolated copy of the data.
-define('DATA_PATH', (string)env_value('SAJI_DATA_PATH', BASE_PATH . DIRECTORY_SEPARATOR . 'data'));
-define('DB_PATH', DATA_PATH . DIRECTORY_SEPARATOR . (string)env_value('SAJI_DB_FILE', 'saji_pos.sqlite3'));
-define('BACKUP_PATH', (string)env_value('SAJI_BACKUP_PATH', DATA_PATH . DIRECTORY_SEPARATOR . 'backups'));
-define('LOGO_WEB_PATH', 'assets/saji-logo.png');
+define('DATA_PATH', (string)env_value('DUKANI_DATA_PATH', BASE_PATH . DIRECTORY_SEPARATOR . 'data'));
+define('DB_PATH', DATA_PATH . DIRECTORY_SEPARATOR . (string)env_value('DUKANI_DB_FILE', 'dukani_pos.sqlite3'));
+define('BACKUP_PATH', (string)env_value('DUKANI_BACKUP_PATH', DATA_PATH . DIRECTORY_SEPARATOR . 'backups'));
+define('LOGO_WEB_PATH', 'assets/dukani-logo.png');
 
 define('ETIMS_ENABLED', env_bool('ETIMS_ENABLED', false));
 define('KRA_PIN', env_value('KRA_PIN', 'YOUR_KRA_PIN_HERE'));

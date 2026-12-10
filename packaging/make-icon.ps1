@@ -1,6 +1,6 @@
 param(
-    [string]$SourcePng = (Join-Path (Split-Path -Parent $PSScriptRoot) 'public\assets\saji-logo.png'),
-    [string]$OutFile = (Join-Path $PSScriptRoot 'build\saji-pos.ico')
+    [string]$SourcePng = (Join-Path (Split-Path -Parent $PSScriptRoot) 'public\assets\dukani-icon.png'),
+    [string]$OutFile = (Join-Path $PSScriptRoot 'build\dukani-pos.ico')
 )
 
 $ErrorActionPreference = 'Stop'

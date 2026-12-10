@@ -62,7 +62,7 @@ try {
     $payments->commit();
 
     $amountStr = (string)intdiv((int)$sale['total'], 100);
-    $result = kcb_stk_push($phone, $amountStr, $reference, 'SAJI Hardware payment ' . $sale['receipt_no']);
+    $result = kcb_stk_push($phone, $amountStr, $reference, 'Dukani POS payment ' . $sale['receipt_no']);
 
     $flattenResponse = function (mixed $value) use (&$flattenResponse): array {
         if (is_string($value)) {

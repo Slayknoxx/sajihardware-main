@@ -7,9 +7,9 @@ declare(strict_types=1);
  * Run: php -c .\php-runtime.ini tests\people_smoke.php
  */
 
-$tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'saji_people_' . bin2hex(random_bytes(6));
+$tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'dukani_people_' . bin2hex(random_bytes(6));
 mkdir($tmp, 0775, true);
-putenv('SAJI_DATA_PATH=' . $tmp);
+putenv('DUKANI_DATA_PATH=' . $tmp);
 
 require_once __DIR__ . '/../lib.php';
 require_once __DIR__ . '/../lib/people.php';
@@ -34,9 +34,9 @@ $cleanup = static function () use ($tmp): void {
     foreach (glob($tmp . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR . '*') ?: [] as $file) {
         @unlink($file);
     }
-    @unlink($tmp . DIRECTORY_SEPARATOR . 'saji_pos.sqlite3');
-    @unlink($tmp . DIRECTORY_SEPARATOR . 'saji_pos.sqlite3-wal');
-    @unlink($tmp . DIRECTORY_SEPARATOR . 'saji_pos.sqlite3-shm');
+    @unlink($tmp . DIRECTORY_SEPARATOR . 'dukani_pos.sqlite3');
+    @unlink($tmp . DIRECTORY_SEPARATOR . 'dukani_pos.sqlite3-wal');
+    @unlink($tmp . DIRECTORY_SEPARATOR . 'dukani_pos.sqlite3-shm');
     @rmdir($tmp . DIRECTORY_SEPARATOR . 'logs');
     @rmdir($tmp);
 };
@@ -47,9 +47,11 @@ try {
     $admin = $pdo->query("SELECT id, username, role FROM users WHERE role = 'ADMIN' ORDER BY id LIMIT 1")->fetch();
     check('an admin account exists', is_array($admin));
 
-    $customer = $pdo->query('SELECT id, name, phone, email, kra_pin FROM customers ORDER BY id LIMIT 1')->fetch();
-    check('a seed customer exists', is_array($customer));
-    $customerId = (int)$customer['id'];
+    // The app ships with an empty customer list, so create the record to edit.
+    $pdo->prepare('INSERT INTO customers(name, phone, email, kra_pin) VALUES(?,?,?,?)')
+        ->execute(['Seed Customer', '', '', '']);
+    $customerId = (int)$pdo->lastInsertId();
+    check('a customer record exists', $customerId > 0);
 
     // --- Customer update --------------------------------------------------
     $result = person_update($admin, [

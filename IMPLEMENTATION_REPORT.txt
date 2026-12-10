@@ -1,5 +1,5 @@
 ═══════════════════════════════════════════════════════════════════════
-  SAJI HARDWARE POS - VAT & ETIMS COMPLIANCE IMPLEMENTATION
+  Dukani POS - VAT & ETIMS COMPLIANCE IMPLEMENTATION
   COMPLETION REPORT
 ═══════════════════════════════════════════════════════════════════════
 
@@ -370,7 +370,7 @@ DEPLOYMENT STEPS
 ═══════════════════════════════════════════════════════════════════════
 
 STEP 1: BACKUP
-  □ Backup database: cp data/saji_pos.sqlite3 data/backup_$(date +%s).sqlite3
+  □ Backup database: cp data/dukani_pos.sqlite3 data/backup_$(date +%s).sqlite3
   □ Backup config: cp config.php config.php.backup
 
 STEP 2: UPDATE CONFIGURATION
@@ -382,8 +382,8 @@ STEP 2: UPDATE CONFIGURATION
   □ Set ETIMS_ENABLED = true
 
 STEP 3: DATABASE MIGRATION
-  □ Run: sqlite3 data/saji_pos.sqlite3 < api/migrations/001_add_etims_fields.sql
-  □ Verify: sqlite3 data/saji_pos.sqlite3 "SELECT * FROM etims_config;"
+  □ Run: sqlite3 data/dukani_pos.sqlite3 < api/migrations/001_add_etims_fields.sql
+  □ Verify: sqlite3 data/dukani_pos.sqlite3 "SELECT * FROM etims_config;"
 
 STEP 4: COPY FILES
   □ api/VsculEtims.php
@@ -544,7 +544,7 @@ WHAT TO DO NEXT
 
 ✅ IMPLEMENTATION COMPLETE
 
-Your SAJI Hardware POS is now configured for:
+Your Dukani POS is now configured for:
 - KRA ETIMS compliance
 - Automatic VAT tracking
 - Digital receipt signing
@@ -557,5 +557,5 @@ Ready for production use!
 ═══════════════════════════════════════════════════════════════════════
 
 Report Generated: August 29, 2024
-System Version: SAJI POS v1.0 + ETIMS v1.0
+System Version: Dukani POS v1.0 + ETIMS v1.0
 Status: PRODUCTION READY ✅

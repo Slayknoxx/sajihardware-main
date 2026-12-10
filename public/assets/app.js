@@ -149,7 +149,7 @@ function applyBranding(){
   qs('#brandLogo')?.setAttribute('src', c.logo);
   qs('#loginLogo')?.setAttribute('alt', c.name || '');
   qs('#brandLogo')?.setAttribute('alt', c.name || '');
-  document.title = `${c.name || 'SAJI POS'} POS`;
+  document.title = c.name || 'Dukani POS';
   const subtitle = qs('#companySubtitle');
   if (subtitle) subtitle.textContent = [c.name, c.email, c.location].filter(Boolean).join(' · ');
   if (c.color && /^#[0-9a-fA-F]{6}$/.test(c.color)) {
@@ -174,7 +174,7 @@ function renderNav(){
   qs('#nav').innerHTML = pages.filter(p=>allowed.includes(p[0])).map(p=>`<button data-page="${p[0]}" title="${p[1]}" aria-label="${p[1]}"><svg viewBox="0 0 24 24" aria-hidden="true">${navIcons[p[0]] || ''}</svg><span class="nav-label">${p[1]}</span></button>`).join('');
   qsa('#nav button').forEach(b=>b.onclick=()=>openPage(b.dataset.page).catch(err=>toast(err.message)));
 }
-const SIDEBAR_STORAGE_KEY = 'saji.sidebar.collapsed';
+const SIDEBAR_STORAGE_KEY = 'dukani.sidebar.collapsed';
 const SIDEBAR_RAIL_MAX_WIDTH = 980;
 let sidebarPreference = false;
 let sidebarNarrowOverride = null;

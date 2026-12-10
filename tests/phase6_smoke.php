@@ -12,9 +12,9 @@ declare(strict_types=1);
  * Run: php -c .\php-runtime.ini tests\phase6_smoke.php
  */
 
-$tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'saji_phase6_' . bin2hex(random_bytes(6));
+$tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'dukani_phase6_' . bin2hex(random_bytes(6));
 mkdir($tmp, 0775, true);
-putenv('SAJI_DATA_PATH=' . $tmp);
+putenv('DUKANI_DATA_PATH=' . $tmp);
 
 require_once __DIR__ . '/../lib.php';
 require_once __DIR__ . '/../lib/security.php';
@@ -47,9 +47,9 @@ $cleanup = static function () use ($tmp): void {
     foreach (glob($tmp . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR . '*') ?: [] as $file) {
         @unlink($file);
     }
-    @unlink($tmp . DIRECTORY_SEPARATOR . 'saji_pos.sqlite3');
-    @unlink($tmp . DIRECTORY_SEPARATOR . 'saji_pos.sqlite3-wal');
-    @unlink($tmp . DIRECTORY_SEPARATOR . 'saji_pos.sqlite3-shm');
+    @unlink($tmp . DIRECTORY_SEPARATOR . 'dukani_pos.sqlite3');
+    @unlink($tmp . DIRECTORY_SEPARATOR . 'dukani_pos.sqlite3-wal');
+    @unlink($tmp . DIRECTORY_SEPARATOR . 'dukani_pos.sqlite3-shm');
     @rmdir($tmp . DIRECTORY_SEPARATOR . 'logs');
     @rmdir($tmp);
 };
@@ -522,8 +522,8 @@ try {
         && $left('cash_transactions') === 0, $left('customer_payments') . '/' . $left('supplier_payments') . '/' . $left('cash_transactions'));
     check('reset clears products, suppliers, and returns', $left('products') === 0 && $left('suppliers') === 0 && $left('returns') === 0,
         $left('products') . '/' . $left('suppliers') . '/' . $left('returns'));
-    check('reset re-seeds the branch and walk-in customer', $left('branches') === 1 && $left('customers') === 1
-        && (string)db()->query('SELECT name FROM customers')->fetchColumn() === 'Walk-in Customer', 'seed rows missing');
+    check('reset re-seeds the branch', $left('branches') === 1, 'branch missing');
+    check('reset leaves the customer list empty', $left('customers') === 0, (string)$left('customers'));
     check('reset keeps user accounts', $left('users') > 0, 'users wiped');
 } finally {
     $cleanup();

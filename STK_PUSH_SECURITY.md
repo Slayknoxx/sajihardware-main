@@ -2,7 +2,7 @@
 
 ## Overview
 
-This project includes a working KCB Buni M-Pesa STK push flow for the Saji Hardware POS. The implementation follows the same structure as the standalone KCB demo app and is designed to:
+This project includes a working KCB Buni M-Pesa STK push flow for the Dukani POS. The implementation follows the same structure as the standalone KCB demo app and is designed to:
 
 - trigger an STK push to a customer phone
 - store a pending payment record

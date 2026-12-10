@@ -329,11 +329,11 @@ Backup Strategy:
 Backup Process:
 ```bash
 #!/bin/bash
-BACKUP_DIR="/backups/saji_pos"
+BACKUP_DIR="/backups/dukani_pos"
 DATE=$(date +%Y%m%d_%H%M%S)
 BACKUP_FILE="$BACKUP_DIR/backup_$DATE.sqlite3"
 
-cp /xamppnew3/htdocs/sarihardware/data/saji_pos.sqlite3 $BACKUP_FILE
+cp /xamppnew3/htdocs/dukani-pos/data/dukani_pos.sqlite3 $BACKUP_FILE
 gzip $BACKUP_FILE
 chmod 600 $BACKUP_FILE.gz
 
@@ -351,7 +351,7 @@ find $BACKUP_DIR -name "backup_*.sqlite3.gz" -mtime +30 -delete
 
 Recovery Procedure:
 1. Stop POS application
-2. Restore from backup: cp backup_file data/saji_pos.sqlite3
+2. Restore from backup: cp backup_file data/dukani_pos.sqlite3
 3. Verify data: SELECT COUNT(*) FROM sales;
 4. Test checkout with sample transaction
 5. Resume operations

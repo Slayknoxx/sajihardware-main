@@ -26,8 +26,6 @@ function business_data_reset(array $user): void
         }
         $pdo->prepare('INSERT INTO branches(name, location, phone) VALUES(?,?,?)')
             ->execute(['Main', COMPANY_LOCATION, '']);
-        $pdo->prepare('INSERT INTO customers(name, phone, email) VALUES(?,?,?)')
-            ->execute(['Walk-in Customer', '', COMPANY_EMAIL]);
 
         audit(
             (string)($user['username'] ?? 'system'),

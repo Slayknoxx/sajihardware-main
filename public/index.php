@@ -12,7 +12,7 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= htmlspecialchars($company['name'], ENT_QUOTES, 'UTF-8') ?> POS</title>
+    <title><?= htmlspecialchars($company['name'], ENT_QUOTES, 'UTF-8') ?></title>
     <link rel="stylesheet" href="assets/styles.css">
     <style>:root{--brand:<?= htmlspecialchars($brandColor, ENT_QUOTES, 'UTF-8') ?>}</style>
 </head>
@@ -75,8 +75,8 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
                         <input id="customerName" placeholder="Customer name">
                         <select id="paymentMethod">
                             <option value="" selected>Select payment method</option>
-                            <?php foreach (PAYMENT_METHODS as $sajiMethod): ?>
-                            <option><?= htmlspecialchars($sajiMethod, ENT_QUOTES, 'UTF-8') ?></option>
+                            <?php foreach (PAYMENT_METHODS as $method): ?>
+                            <option><?= htmlspecialchars($method, ENT_QUOTES, 'UTF-8') ?></option>
                             <?php endforeach; ?>
                         </select>
                         <p id="creditHint" class="muted hidden">Amount paid below the total records the remainder as credit on the customer account.</p>
@@ -118,8 +118,8 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
                 <div class="toolbar hidden" id="returnSubmitRow">
                     <input id="returnReason" maxlength="200" placeholder="Reason for the return">
                     <select id="returnRefundMethod" title="How the refund is paid back">
-                        <?php foreach (REFUND_METHODS as $sajiRefund): ?>
-                        <option><?= htmlspecialchars($sajiRefund, ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php foreach (REFUND_METHODS as $refundMethod): ?>
+                        <option><?= htmlspecialchars($refundMethod, ENT_QUOTES, 'UTF-8') ?></option>
                         <?php endforeach; ?>
                     </select>
                     <button id="returnSubmit" class="primary" type="button">Record return</button>
@@ -312,8 +312,8 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
                         <option>EXPENSE</option>
                     </select>
                     <select name="category" id="cashMovementExpenseCategory" title="Expense category">
-                        <?php foreach (EXPENSE_CATEGORIES as $sajiExpense): ?>
-                        <option><?= htmlspecialchars($sajiExpense, ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php foreach (EXPENSE_CATEGORIES as $expenseCategory): ?>
+                        <option><?= htmlspecialchars($expenseCategory, ENT_QUOTES, 'UTF-8') ?></option>
                         <?php endforeach; ?>
                     </select>
                     <input name="category" id="cashMovementIncomeCategory" placeholder="Income category" required>
@@ -350,7 +350,7 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
                 <form id="userForm" class="panel admin-only"><h2>Create account</h2><input name="full_name" placeholder="Full name"><input name="username" placeholder="Username"><input name="password" placeholder="Temporary password"><select name="role"><option>EMPLOYEE</option><option>MANAGER</option><option>ADMIN</option></select><input name="branch" value="Main"><button class="primary">Create user</button></form>
                 <form class="panel simpleForm" data-table="employees"><h2>Employees</h2><input name="name" placeholder="Name"><input name="phone" placeholder="Phone"><input name="role" placeholder="Role"><input name="salary" type="number" placeholder="Salary"><button class="primary">Save employee</button></form>
                 <form class="panel simpleForm" data-table="branches"><h2>Branches</h2><input name="name" placeholder="Branch name"><input name="location" placeholder="Location"><input name="phone" placeholder="Phone"><button class="primary">Save branch</button></form>
-                <form class="panel simpleForm admin-only" data-table="expenses"><h2>Expenses</h2><input name="title" placeholder="Title"><select name="category"><?php foreach (EXPENSE_CATEGORIES as $sajiExpense): ?><option><?= htmlspecialchars($sajiExpense, ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?></select><input name="amount" type="number" placeholder="Amount"><input name="paid_by" placeholder="Paid by"><button class="primary">Record expense</button></form>
+                <form class="panel simpleForm admin-only" data-table="expenses"><h2>Expenses</h2><input name="title" placeholder="Title"><select name="category"><?php foreach (EXPENSE_CATEGORIES as $expenseCategory): ?><option><?= htmlspecialchars($expenseCategory, ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?></select><input name="amount" type="number" placeholder="Amount"><input name="paid_by" placeholder="Paid by"><button class="primary">Record expense</button></form>
                 <form id="resetBusinessForm" class="panel admin-only"><h2>Start afresh</h2><p class="muted">Deletes sales, stock, customers, suppliers, quotations, expenses, cash movements, employees, branches, and operational history. User accounts are preserved.</p><input name="confirmation" placeholder="Type RESET BUSINESS DATA"><button class="danger" type="submit">Delete all business data</button></form>
             </div>
             <section id="adminRecordEdit" class="panel admin-only" style="margin-top:16px">
@@ -494,7 +494,7 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
                     <label>Location<input name="company_location" value="<?= htmlspecialchars($company['location'], ENT_QUOTES, 'UTF-8') ?>"></label>
                     <label>Tagline<input name="company_tagline" value="<?= htmlspecialchars($company['tagline'], ENT_QUOTES, 'UTF-8') ?>"></label>
                     <label>Brand colour<input name="brand_color" type="color" value="<?= htmlspecialchars($brandColor, ENT_QUOTES, 'UTF-8') ?>"></label>
-                    <label>Logo path<input name="logo_path" value="<?= htmlspecialchars($company['logo'], ENT_QUOTES, 'UTF-8') ?>" placeholder="assets/saji-logo.png"></label>
+                    <label>Logo path<input name="logo_path" value="<?= htmlspecialchars($company['logo'], ENT_QUOTES, 'UTF-8') ?>" placeholder="assets/dukani-logo.png"></label>
                     <label>Receipt footer<input name="receipt_footer" value="<?= htmlspecialchars($company['footer'], ENT_QUOTES, 'UTF-8') ?>"></label>
                 </div>
                 <button class="primary">Save business profile</button>
@@ -607,7 +607,7 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
         <input type="hidden" name="source">
         <input type="hidden" name="id">
         <label id="cashEntryTypeWrap">Type<select name="type"><option value="INCOME">Cash in</option><option value="EXPENSE">Cash out</option></select></label>
-        <label id="cashEntryExpenseCategoryWrap">Category<select name="category" id="cashEntryExpenseCategory"><?php foreach (EXPENSE_CATEGORIES as $sajiExpense): ?><option><?= htmlspecialchars($sajiExpense, ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?></select></label>
+        <label id="cashEntryExpenseCategoryWrap">Category<select name="category" id="cashEntryExpenseCategory"><?php foreach (EXPENSE_CATEGORIES as $expenseCategory): ?><option><?= htmlspecialchars($expenseCategory, ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?></select></label>
         <label id="cashEntryIncomeCategoryWrap">Category<input name="category" id="cashEntryIncomeCategory" maxlength="80"></label>
         <label><span id="cashEntryDescriptionLabel">Description</span><input name="description" maxlength="255"></label>
         <label>Amount<input name="amount" type="number" min="0" step="0.01" required></label>

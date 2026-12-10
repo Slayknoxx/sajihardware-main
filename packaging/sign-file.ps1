@@ -2,9 +2,9 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$File,
 
-    [string]$Thumbprint = $env:SAJI_SIGN_THUMBPRINT,
+    [string]$Thumbprint = $env:DUKANI_SIGN_THUMBPRINT,
 
-    [string]$TimestampUrl = $(if ($env:SAJI_SIGN_TIMESTAMP) { $env:SAJI_SIGN_TIMESTAMP } else { 'http://timestamp.digicert.com' })
+    [string]$TimestampUrl = $(if ($env:DUKANI_SIGN_TIMESTAMP) { $env:DUKANI_SIGN_TIMESTAMP } else { 'http://timestamp.digicert.com' })
 )
 
 # Signs one file with an Authenticode certificate from the current user's

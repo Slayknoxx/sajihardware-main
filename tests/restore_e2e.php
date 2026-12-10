@@ -4,15 +4,15 @@ declare(strict_types=1);
 /**
  * End-to-end restore test (item 1).
  *
- * Runs against an isolated temporary data directory via SAJI_DATA_PATH so the
+ * Runs against an isolated temporary data directory via DUKANI_DATA_PATH so the
  * live database is never touched.
  *
  * Run: php -c .\php-runtime.ini tests\restore_e2e.php
  */
 
-$tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'saji_restore_e2e_' . bin2hex(random_bytes(6));
+$tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'dukani_restore_e2e_' . bin2hex(random_bytes(6));
 mkdir($tmp, 0775, true);
-putenv('SAJI_DATA_PATH=' . $tmp);
+putenv('DUKANI_DATA_PATH=' . $tmp);
 
 require_once __DIR__ . '/../lib.php';
 require_once __DIR__ . '/../lib/security.php';
@@ -40,9 +40,9 @@ $cleanup = static function () use ($tmp): void {
     foreach (glob($tmp . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR . '*') ?: [] as $file) {
         @unlink($file);
     }
-    @unlink($tmp . DIRECTORY_SEPARATOR . 'saji_pos.sqlite3');
-    @unlink($tmp . DIRECTORY_SEPARATOR . 'saji_pos.sqlite3-wal');
-    @unlink($tmp . DIRECTORY_SEPARATOR . 'saji_pos.sqlite3-shm');
+    @unlink($tmp . DIRECTORY_SEPARATOR . 'dukani_pos.sqlite3');
+    @unlink($tmp . DIRECTORY_SEPARATOR . 'dukani_pos.sqlite3-wal');
+    @unlink($tmp . DIRECTORY_SEPARATOR . 'dukani_pos.sqlite3-shm');
     @rmdir($tmp . DIRECTORY_SEPARATOR . 'backups');
     @rmdir($tmp . DIRECTORY_SEPARATOR . 'logs');
     @rmdir($tmp);

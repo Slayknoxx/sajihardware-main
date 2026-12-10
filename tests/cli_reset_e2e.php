@@ -8,9 +8,9 @@ declare(strict_types=1);
  * Run: php -c .\php-runtime.ini tests\cli_reset_e2e.php
  */
 
-$tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'saji_cli_reset_' . bin2hex(random_bytes(6));
+$tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'dukani_cli_reset_' . bin2hex(random_bytes(6));
 mkdir($tmp, 0775, true);
-putenv('SAJI_DATA_PATH=' . $tmp);
+putenv('DUKANI_DATA_PATH=' . $tmp);
 
 require_once __DIR__ . '/../lib.php';
 
@@ -33,7 +33,7 @@ function run_reset(array $arguments, string $dataPath): array
 {
     $command = array_merge([PHP_BINARY, '-c', __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'php-runtime.ini', __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'tools' . DIRECTORY_SEPARATOR . 'reset_password.php'], $arguments);
     $env = getenv();
-    $env['SAJI_DATA_PATH'] = $dataPath;
+    $env['DUKANI_DATA_PATH'] = $dataPath;
     $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if (!is_resource($process)) {
         return [1, '', 'Could not start PHP'];
@@ -51,9 +51,9 @@ $cleanup = static function () use ($tmp): void {
     foreach (glob($tmp . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR . '*') ?: [] as $file) {
         @unlink($file);
     }
-    @unlink($tmp . DIRECTORY_SEPARATOR . 'saji_pos.sqlite3');
-    @unlink($tmp . DIRECTORY_SEPARATOR . 'saji_pos.sqlite3-wal');
-    @unlink($tmp . DIRECTORY_SEPARATOR . 'saji_pos.sqlite3-shm');
+    @unlink($tmp . DIRECTORY_SEPARATOR . 'dukani_pos.sqlite3');
+    @unlink($tmp . DIRECTORY_SEPARATOR . 'dukani_pos.sqlite3-wal');
+    @unlink($tmp . DIRECTORY_SEPARATOR . 'dukani_pos.sqlite3-shm');
     @rmdir($tmp . DIRECTORY_SEPARATOR . 'logs');
     @rmdir($tmp);
 };

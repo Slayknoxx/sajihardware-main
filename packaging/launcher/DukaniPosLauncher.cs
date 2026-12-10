@@ -1,12 +1,12 @@
-// SAJI Hardware POS launcher.
+// Dukani POS launcher.
 //
 // Starts the bundled PHP built-in server for the app, waits until it answers,
 // then opens the default browser. Also used by the installer/uninstaller with
 // --stop to shut the server down.
 //
 // Compiled by packaging/build-installer.ps1 with the .NET Framework csc.exe:
-//   csc /target:winexe /win32icon:..\build\saji-pos.ico
-//       /out:..\build\saji-pos.exe SajiPosLauncher.cs
+//   csc /target:winexe /win32icon:..\build\dukani-pos.ico
+//       /out:..\build\dukani-pos.exe DukaniPosLauncher.cs
 
 using System;
 using System.Diagnostics;
@@ -16,11 +16,11 @@ using System.Net;
 using System.Net.Sockets;
 using System.Windows.Forms;
 
-namespace SajiPos
+namespace DukaniPos
 {
     internal static class Program
     {
-        private const string AppTitle = "SAJI Hardware POS";
+        private const string AppTitle = "Dukani POS";
         private const int FirstPort = 8000;
         private const int LastPort = 8010;
 
@@ -89,7 +89,7 @@ namespace SajiPos
             // Isolate from any machine-wide PHP conf.d folder that could point
             // extension_dir at the wrong build and stop SQLite from loading.
             psi.EnvironmentVariables["PHP_INI_SCAN_DIR"] = Path.Combine(appDir, "php-conf.d");
-            psi.EnvironmentVariables["SAJI_DATA_PATH"] = dataDir;
+            psi.EnvironmentVariables["DUKANI_DATA_PATH"] = dataDir;
 
             Process server;
             try

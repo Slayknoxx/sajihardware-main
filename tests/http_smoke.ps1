@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
 $ini = Join-Path $root 'php-runtime.ini'
@@ -92,7 +92,7 @@ try {
     # 13. Router path traversal (the built-in server does not apply .htaccess)
     $traversalPaths = @(
         'http://127.0.0.1:8011/..%2fconfig.php',
-        'http://127.0.0.1:8011/..%2fdata%2fsaji_pos.sqlite3',
+        'http://127.0.0.1:8011/..%2fdata%2fdukani_pos.sqlite3',
         'http://127.0.0.1:8011/..%2ftools%2fkeys%2fprivate.key',
         'http://127.0.0.1:8011/%2e%2e%2fconfig.php',
         'http://127.0.0.1:8011/api/config.php',

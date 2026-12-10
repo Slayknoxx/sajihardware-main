@@ -1,4 +1,4 @@
-SAJI HARDWARE POS - ETIMS/VSCU COMPLIANCE IMPLEMENTATION
+Dukani POS - ETIMS/VSCU COMPLIANCE IMPLEMENTATION
 =========================================================
 
 IMPLEMENTATION COMPLETE ✓
@@ -82,7 +82,7 @@ QUICK START
 
 2. Run the database migration:
    
-   sqlite3 data/saji_pos.sqlite3 < api/migrations/001_add_etims_fields.sql
+   sqlite3 data/dukani_pos.sqlite3 < api/migrations/001_add_etims_fields.sql
 
 3. Test with a sample transaction
 

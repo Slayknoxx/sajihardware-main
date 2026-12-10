@@ -1,12 +1,12 @@
-; SAJI Hardware POS - Inno Setup 6 script
+; Dukani POS - Inno Setup 6 script
 ;
 ; Compile through packaging\build-installer.ps1, which passes the version, the
 ; staged portable folder and (optionally) the signing tool:
 ;
-;   ISCC.exe /DAppVersion=1.3.0 /DSourceDir="...\dist\SAJI-POS" ^
-;            /DOutputDir="...\dist" /DAppIcon="...\saji-pos.ico" ^
-;            /DSignToolName=sajisign /Ssajisign="...\sign-tool.cmd $f" ^
-;            packaging\saji-pos.iss
+;   ISCC.exe /DAppVersion=1.3.0 /DSourceDir="...\dist\Dukani-POS" ^
+;            /DOutputDir="...\dist" /DAppIcon="...\dukani-pos.ico" ^
+;            /DSignToolName=dukanisign /Sdukanisign="...\sign-tool.cmd $f" ^
+;            packaging\dukani-pos.iss
 ;
 ; The app installs per machine into Program Files. Its database, backups and
 ; uploads live in {app}\data, which gets a Modify ACL for standard users so the
@@ -16,30 +16,30 @@
   #define AppVersion "0.0.0"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\dist\SAJI-POS"
+  #define SourceDir "..\dist\Dukani-POS"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\dist"
 #endif
 #ifndef AppIcon
-  #define AppIcon "build\saji-pos.ico"
+  #define AppIcon "build\dukani-pos.ico"
 #endif
 
 [Setup]
 AppId={{7C4E2A18-9B3D-4F6E-A1C5-2D8F0B6E4A93}
-AppName=SAJI Hardware POS
+AppName=Dukani POS
 AppVersion={#AppVersion}
-AppVerName=SAJI Hardware POS {#AppVersion}
-AppPublisher=SAJI Hardware Ltd
-DefaultDirName={autopf}\SAJI-POS
-DefaultGroupName=SAJI Hardware POS
+AppVerName=Dukani POS {#AppVersion}
+AppPublisher=Dukani POS
+DefaultDirName={autopf}\Dukani-POS
+DefaultGroupName=Dukani POS
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 OutputDir={#OutputDir}
-OutputBaseFilename=SAJI-POS-{#AppVersion}-setup
+OutputBaseFilename=Dukani-POS-{#AppVersion}-setup
 SetupIconFile={#AppIcon}
-UninstallDisplayIcon={app}\saji-pos.exe
-UninstallDisplayName=SAJI Hardware POS {#AppVersion}
+UninstallDisplayIcon={app}\dukani-pos.exe
+UninstallDisplayName=Dukani POS {#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -51,11 +51,11 @@ CloseApplications=yes
 RestartApplications=no
 AllowNoIcons=yes
 VersionInfoVersion={#AppVersion}
-VersionInfoCompany=SAJI Hardware Ltd
-VersionInfoDescription=SAJI Hardware POS Installer
-VersionInfoProductName=SAJI Hardware POS
+VersionInfoCompany=Dukani POS
+VersionInfoDescription=Dukani POS Installer
+VersionInfoProductName=Dukani POS
 VersionInfoProductVersion={#AppVersion}
-VersionInfoCopyright=Copyright (C) SAJI Hardware Ltd
+VersionInfoCopyright=Copyright (C) Dukani POS
 SetupLogging=yes
 
 #ifdef SignToolName
@@ -81,17 +81,17 @@ Name: "{app}\public\uploads"; Permissions: users-modify
 Name: "{app}\php-conf.d"
 
 [Icons]
-Name: "{group}\SAJI Hardware POS"; Filename: "{app}\saji-pos.exe"; WorkingDir: "{app}"; IconFilename: "{app}\saji-pos.ico"; Comment: "Open the point of sale"
-Name: "{group}\Stop SAJI POS Server"; Filename: "{app}\saji-pos.exe"; Parameters: "--stop"; WorkingDir: "{app}"; IconFilename: "{app}\saji-pos.ico"; Comment: "Stop the background POS server"
-Name: "{group}\SAJI POS data folder"; Filename: "{app}\data"; Comment: "Open the folder holding the database, backups and uploads"
-Name: "{group}\Uninstall SAJI Hardware POS"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\SAJI Hardware POS"; Filename: "{app}\saji-pos.exe"; WorkingDir: "{app}"; IconFilename: "{app}\saji-pos.ico"; Tasks: desktopicon
+Name: "{group}\Dukani POS"; Filename: "{app}\dukani-pos.exe"; WorkingDir: "{app}"; IconFilename: "{app}\dukani-pos.ico"; Comment: "Open the point of sale"
+Name: "{group}\Stop Dukani POS Server"; Filename: "{app}\dukani-pos.exe"; Parameters: "--stop"; WorkingDir: "{app}"; IconFilename: "{app}\dukani-pos.ico"; Comment: "Stop the background POS server"
+Name: "{group}\Dukani POS data folder"; Filename: "{app}\data"; Comment: "Open the folder holding the database, backups and uploads"
+Name: "{group}\Uninstall Dukani POS"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\Dukani POS"; Filename: "{app}\dukani-pos.exe"; WorkingDir: "{app}"; IconFilename: "{app}\dukani-pos.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\saji-pos.exe"; Description: "Launch SAJI Hardware POS"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\dukani-pos.exe"; Description: "Launch Dukani POS"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]
-Filename: "{app}\saji-pos.exe"; Parameters: "--stop"; Flags: runhidden; RunOnceId: "StopSajiPos"
+Filename: "{app}\dukani-pos.exe"; Parameters: "--stop"; Flags: runhidden; RunOnceId: "StopDukaniPos"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\php-conf.d"
@@ -103,8 +103,8 @@ var
 begin
   Result := '';
   // Stop a running server so its files can be replaced during an upgrade.
-  if FileExists(ExpandConstant('{app}\saji-pos.exe')) then
-    Exec(ExpandConstant('{app}\saji-pos.exe'), '--stop', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if FileExists(ExpandConstant('{app}\dukani-pos.exe')) then
+    Exec(ExpandConstant('{app}\dukani-pos.exe'), '--stop', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DB = ROOT / "data" / "saji_pos.sqlite3"
+DB = ROOT / "data" / "dukani_pos.sqlite3"
 BACKUPS = ROOT / "data" / "backups"
 
 

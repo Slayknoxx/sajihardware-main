@@ -62,7 +62,7 @@ if (!function_exists('env_int')) {
 }
 
 define('PAYMENT_DB_HOST', env_value('PAYMENT_DB_HOST', '127.0.0.1'));
-define('PAYMENT_DB_NAME', env_value('PAYMENT_DB_NAME', 'saji_payments'));
+define('PAYMENT_DB_NAME', env_value('PAYMENT_DB_NAME', 'dukani_payments'));
 define('PAYMENT_DB_USER', env_value('PAYMENT_DB_USER', 'root'));
 define('PAYMENT_DB_PASS', env_value('PAYMENT_DB_PASS', ''));
 define('PAYMENT_DB_CHARSET', env_value('PAYMENT_DB_CHARSET', 'utf8mb4'));

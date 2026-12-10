@@ -1,9 +1,9 @@
-SAJI HARDWARE POS - KRA ETIMS & VSCU COMPLIANCE GUIDE
+Dukani POS - KRA ETIMS & VSCU COMPLIANCE GUIDE
 =======================================================
 
 This guide explains how to set up, configure, and maintain KRA (Kenya Revenue Authority) 
 compliance using ETIMS (Excise Tax Information Management System) and VSCU (Value Serial 
-Compliance Unit) in the SAJI Hardware POS system.
+Compliance Unit) in the Dukani POS system.
 
 TABLE OF CONTENTS
 =================
@@ -109,7 +109,7 @@ Step 2: Run Database Migration
 Execute the migration to add ETIMS fields:
 
 From terminal in the project root:
-$ sqlite3 data/saji_pos.sqlite3 < api/migrations/001_add_etims_fields.sql
+$ sqlite3 data/dukani_pos.sqlite3 < api/migrations/001_add_etims_fields.sql
 
 Or manually execute the SQL commands in api/migrations/001_add_etims_fields.sql
 using your SQLite management tool.
@@ -294,7 +294,7 @@ Solution:
 Issue: Database Migration Failed
 Solution:
 1. Ensure SQLite3 is installed
-2. Check file permissions on data/saji_pos.sqlite3
+2. Check file permissions on data/dukani_pos.sqlite3
 3. Run migration one statement at a time
 4. Check for existing columns (if re-running migration)
 

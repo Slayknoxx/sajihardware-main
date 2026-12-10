@@ -27,7 +27,7 @@ set "PHP_DIR=%PHP_DIR:~0,-1%"
 
 netstat -ano | findstr /C:":8000 " | findstr /C:"LISTENING" >nul
 if not errorlevel 1 (
-  echo Port 8000 is already in use. Close the old SAJI POS Server window, then run this file again.
+  echo Port 8000 is already in use. Close the old Dukani POS Server window, then run this file again.
   pause
   exit /b 1
 )
@@ -46,7 +46,7 @@ if not errorlevel 1 (
   echo opcache.enable=0
   echo opcache.enable_cli=0
   echo date.timezone=Africa/Nairobi
-  echo session.name=SAJIPOSID
+  echo session.name=DUKANIPOSID
   echo session.use_strict_mode=1
   echo session.cookie_httponly=1
   echo session.cookie_samesite=Lax
@@ -56,7 +56,7 @@ if not errorlevel 1 (
 ) > php-runtime.ini
 
 rem Always use php.exe: php-win.exe cannot host PHP's built-in web server.
-start "SAJI POS Server" /min "%PHP_EXE%" -c "%~dp0php-runtime.ini" -S 127.0.0.1:8000 router.php
+start "Dukani POS Server" /min "%PHP_EXE%" -c "%~dp0php-runtime.ini" -S 127.0.0.1:8000 router.php
 ping -n 3 127.0.0.1 >nul
 start "" "http://127.0.0.1:8000"
 exit /b 0
@@ -68,16 +68,16 @@ if not exist "%~1" exit /b 0
 for %%I in ("%~1") do set "TRY_DIR=%%~dpI"
 set "TRY_DIR=%TRY_DIR:~0,-1%"
 if not exist "%TRY_DIR%\ext\php_sqlite3.dll" exit /b 0
-> "%TEMP%\saji_php_probe.ini" (
+> "%TEMP%\dukani_php_probe.ini" (
   echo extension_dir="%TRY_DIR%\ext"
   echo extension=pdo_sqlite
   echo extension=sqlite3
 )
-"%~1" -c "%TEMP%\saji_php_probe.ini" -r "exit(extension_loaded('pdo_sqlite')?0:1);" >nul 2>nul
+"%~1" -c "%TEMP%\dukani_php_probe.ini" -r "exit(extension_loaded('pdo_sqlite')?0:1);" >nul 2>nul
 if errorlevel 1 (
-  del "%TEMP%\saji_php_probe.ini" >nul 2>nul
+  del "%TEMP%\dukani_php_probe.ini" >nul 2>nul
   exit /b 0
 )
-del "%TEMP%\saji_php_probe.ini" >nul 2>nul
+del "%TEMP%\dukani_php_probe.ini" >nul 2>nul
 set "PHP_EXE=%~1"
 exit /b 0

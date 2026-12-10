@@ -1,6 +1,11 @@
-SAJI Hardware Web POS
+Dukani POS
 
-Local web-based POS for **SAJI HARDWARE LTD** . It uses PHP, HTML, CSS, JavaScript, SQLite, and a small optional Python backup helper.
+Dukani POS is a local web-based point-of-sale system for shops. It uses PHP, HTML, CSS, JavaScript, SQLite, and a small optional Python backup helper. Each shop sets its own company name, logo and contact details in **Settings** after installation.
+
+> **Selling it:** the one-page sales site (pricing, checkout and reviews) lives
+> in `site/`. See `site/README.md` to deploy it on its own domain and connect
+> Paystack, Flutterwave or manual M-Pesa. It is excluded from the POS installer.
+
 <img width="1920" height="1080" alt="Screenshot 2026-11-14 233050" src="https://github.com/user-attachments/assets/123565fc-b754-4393-9dc7-46da34cb8742" />
 <img width="1920" height="1080" alt="Screenshot 2026-11-14 233003" src="https://github.com/user-attachments/assets/36d8a3e5-f98d-45ee-80b3-d5444244c8bd" />
 <img width="1920" height="1080" alt="Screenshot 2026-11-14 232736" src="https://github.com/user-attachments/assets/79ac91a7-f877-4cee-8977-ae6b61c63c83" />
@@ -19,7 +24,7 @@ Local web-based POS for **SAJI HARDWARE LTD** . It uses PHP, HTML, CSS, JavaScri
 - Barcode scanner support through the search box. Most USB scanners work like a keyboard, so click the search field and scan.
 - Cart, discount, cash/M-Pesa/card/voucher/credit/mixed payment methods, VAT-inclusive totals, sale hold, proforma print, checkout, stock deduction, and receipt printing.
 - Branded receipts using the configured company profile and logo (default
-  `public/assets/saji-logo.png`).
+  `public/assets/dukani-logo.png`).
 - Admin, Manager, and Employee login roles.
 - Admin user creation, employee records, branches, customers, suppliers, expenses, reports, sync queue, audit logs, and backups.
 - Business analytics with selectable periods, comparisons, revenue trends, top products and cashiers, payment mix, inventory, expenses, sales mix, customers, and eTIMS compliance.
@@ -33,7 +38,7 @@ Local web-based POS for **SAJI HARDWARE LTD** . It uses PHP, HTML, CSS, JavaScri
 - Admin-only full-field editing on the Admin page: every product column (SKU, barcode, images, warehouse, stock quantity, supplied quantity, prices, VAT, supplier) and every customer and supplier column (name, phone, email, KRA PIN, credit/owed balance), with changes written to the audit log and stock adjustments recorded as movements.
 - Per-line cost snapshots at checkout so historical gross profit stays stable when buying prices change, plus per-branch sales analytics.
 - Employee accounts are limited to Sales, the product catalogue, Quotations, and Settings — no Dashboard, Customers & Suppliers, or product-entry form.
-- SQLite database stored locally in `data/saji_pos.sqlite3`, with WAL mode for better safety and concurrency.
+- SQLite database stored locally in `data/dukani_pos.sqlite3`, with WAL mode for better safety and concurrency.
 - Atomic checkout transaction so stock and sale records are not partially saved.
 - KCB Buni STK Push payment folder with MySQL payment records, callback signature validation, and pending-payment states.
 
@@ -78,12 +83,12 @@ everything still open.
 ### Packaging And Release
 
 - `powershell -ExecutionPolicy Bypass -File packaging\build-installer.ps1`
-  produces the one-click installer `dist/SAJI-POS-<version>-setup.exe` from the
+  produces the one-click installer `dist/Dukani-POS-<version>-setup.exe` from the
   bundled-PHP portable build, signs it, and rewrites `dist/SHA256SUMS.txt`.
-- The script compiles `packaging/launcher/SajiPosLauncher.cs` into
-  `saji-pos.exe`, which starts the bundled server on the first free port
+- The script compiles `packaging/launcher/DukaniPosLauncher.cs` into
+  `dukani-pos.exe`, which starts the bundled server on the first free port
   (8000–8010), waits for it to answer, opens the browser, and supports `--stop`.
-- The installer places the app in `Program Files\SAJI-POS` and grants standard
+- The installer places the app in `Program Files\Dukani-POS` and grants standard
   users write access to `data`, `data\backups`, `data\logs`, and
   `public\uploads`. The database stays in `data` across upgrades, and the
   uninstaller asks before deleting it.
@@ -92,12 +97,12 @@ everything still open.
   Windows still shows "Unknown publisher" until a purchased OV/EV certificate is
   installed. Pass `-CertThumbprint <thumbprint>` to pick a specific certificate
   and `-SkipSign` to build unsigned. The public certificate is exported to
-  `dist/SAJI-POS-code-signing.cer`.
+  `dist/Dukani-POS-code-signing.cer`.
 - `powershell -ExecutionPolicy Bypass -File packaging\build-portable.ps1`
-  still creates `dist/SAJI-POS-<version>.zip` on its own; add `-BundlePhp` to
+  still creates `dist/Dukani-POS-<version>.zip` on its own; add `-BundlePhp` to
   include a local PHP runtime.
 - The launcher starts `php.exe` minimized (not `php-win.exe`, which cannot host
-  the built-in server on PHP 8.5), disables OPcache, and uses the `SAJIPOSID`
+  the built-in server on PHP 8.5), disables OPcache, and uses the `DUKANIPOSID`
   session cookie.
 - Packages exclude `tools/`, `tests/`, `data/`, `.env`, `.opencode`, signing
   keys, and `BACKLOG.md`.
@@ -577,7 +582,7 @@ Install PHP for Windows from `https://windows.php.net/download/` or install XAMP
 From PowerShell:
 
 ```powershell
-cd "C:\xamppnew3\htdocs\sajihardware"
+cd "C:\xamppnew3\htdocs\dukani-pos"
 php -c .\php-runtime.ini -S 127.0.0.1:8000 router.php
 ```
 
@@ -600,7 +605,7 @@ From the Reports & Backups screen, click **Create backup**.
 Optional Python backup:
 
 ```powershell
-cd "C:\xamppnew3\htdocs\sajihardware"
+cd "C:\xamppnew3\htdocs\dukani-pos"
 python scripts\backup.py
 ```
 
@@ -625,14 +630,14 @@ Option 3: wrap it as a Windows desktop app with NativePHP, Electron, or WebView2
 Example `run-pos.bat`:
 
 ```bat
-cd /d "C:\xamppnew3\htdocs\sajihardware"
+cd /d "C:\xamppnew3\htdocs\dukani-pos"
 php -c "%~dp0php-runtime.ini" -S 127.0.0.1:8000 "%~dp0router.php"
 ```
 
 ## Project Structure
 
 ```text
-saji_hardware_pos_web/
+dukani_hardware_pos_web/
   api.php                  JSON API for login, sales, products, reports, backups
   api/
     config.php             KCB Buni and XAMPP MySQL payment settings
@@ -662,23 +667,23 @@ saji_hardware_pos_web/
   packaging/
     build-installer.ps1    Installer builder: launcher, signing, checksums
     build-portable.ps1     Portable ZIP builder (optional bundled PHP)
-    saji-pos.iss           Inno Setup 6 script for the Windows installer
-    make-icon.ps1          Builds saji-pos.ico from the logo
+    dukani-pos.iss           Inno Setup 6 script for the Windows installer
+    make-icon.ps1          Builds dukani-pos.ico from the logo
     sign-file.ps1          Authenticode signing helper
     sign-tool.cmd          Inno Setup SignTool wrapper
     launcher/
-      SajiPosLauncher.cs   saji-pos.exe source (starts server, opens browser)
+      DukaniPosLauncher.cs   dukani-pos.exe source (starts server, opens browser)
   .env.example             Environment template (no secrets)
   BACKLOG.md               Deferred work and completed-work reference
   data/
-    saji_pos.sqlite3       Local secure database file created on first run
+    dukani_pos.sqlite3       Local secure database file created on first run
     backups/               Manual and Python backups
   public/
     index.php              Web app shell
     assets/
       app.js               POS frontend logic
       styles.css           Responsive/touch CSS
-      saji-logo.png        Company logo for app and receipts
+      dukani-logo.png        Company logo for app and receipts
     uploads/               Future product image storage
   scripts/
     backup.py              Optional Python backup helper
@@ -697,7 +702,7 @@ saji_hardware_pos_web/
 3. Start the project server from PowerShell:
 
 ```powershell
-cd "C:\xamppnew3\htdocs\sajihardware"
+cd "C:\xamppnew3\htdocs\dukani-pos"
 php -c .\php-runtime.ini -S 127.0.0.1:8000 router.php
 ```
 

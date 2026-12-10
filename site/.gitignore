@@ -1,0 +1,8 @@
+# Site-local secrets and runtime data
+.env
+.env.*
+!.env.example
+
+# SQLite database, WAL files and logs
+data/*.sqlite3*
+data/logs/

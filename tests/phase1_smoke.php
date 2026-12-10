@@ -48,9 +48,11 @@ try {
 }
 check('backup path traversal rejected', $traversalRejected);
 
-$backups = backup_list();
-check('backup_list returns an array', is_array($backups));
-check('backup_list sees the pre-migration backup', count($backups) > 0);
+check('backup_list returns an array', is_array(backup_list()));
+$smokeBackup = create_backup('smoke');
+$listed = array_column(backup_list(), 'file');
+check('backup_list sees a freshly created backup', in_array(basename($smokeBackup), $listed, true));
+@unlink($smokeBackup);
 
 $autoSetting = settings_get('backup_auto_enabled', '1');
 check('automatic backup default enabled', $autoSetting === '1');

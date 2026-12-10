@@ -1,7 +1,7 @@
 # Defense in depth for deployments where Apache's document root points at the
 # project folder instead of the app being run through router.php.
 #
-# The supported way to run SAJI POS is still:
+# The supported way to run Dukani POS is still:
 #   php -c php-runtime.ini -S 127.0.0.1:8000 router.php
 
 <IfModule mod_rewrite.c>

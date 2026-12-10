@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-$appName = 'SAJI-POS'
+$appName = 'Dukani-POS'
 $stage = Join-Path $OutDir $appName
 $configPath = Join-Path $root 'config.php'
 
@@ -29,7 +29,7 @@ if (Test-Path $stage) {
 }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
-$exclude = @('.git', '.opencode', 'dist', 'tests', 'tools', 'packaging', 'data', 'kcb-buni-app', 'node_modules', '.env', '.env.example', 'php.ini', 'BACKLOG.md')
+$exclude = @('.git', '.opencode', 'dist', 'tests', 'tools', 'packaging', 'data', 'kcb-buni-app', 'site', 'node_modules', '.env', '.env.example', 'php.ini', 'BACKLOG.md')
 Get-ChildItem -Force $root | Where-Object { $exclude -notcontains $_.Name } | ForEach-Object {
     Copy-Item -Path $_.FullName -Destination $stage -Recurse -Force
 }
@@ -52,10 +52,10 @@ Remove-Item -Path (Join-Path $stage '.gitignore') -Force -ErrorAction SilentlyCo
 # The compiled launcher and its icon come from packaging\build. They are
 # optional so the plain source-only zip can still be produced without csc.
 if ($LauncherExe -and (Test-Path $LauncherExe)) {
-    Copy-Item -Path $LauncherExe -Destination (Join-Path $stage 'saji-pos.exe') -Force
+    Copy-Item -Path $LauncherExe -Destination (Join-Path $stage 'dukani-pos.exe') -Force
 }
 if ($IconFile -and (Test-Path $IconFile)) {
-    Copy-Item -Path $IconFile -Destination (Join-Path $stage 'saji-pos.ico') -Force
+    Copy-Item -Path $IconFile -Destination (Join-Path $stage 'dukani-pos.ico') -Force
 }
 
 if ($BundlePhp) {
@@ -82,34 +82,34 @@ $launcher = @'
 @echo off
 setlocal
 cd /d "%~dp0"
-if exist "%~dp0saji-pos.exe" (
-  start "" "%~dp0saji-pos.exe"
+if exist "%~dp0dukani-pos.exe" (
+  start "" "%~dp0dukani-pos.exe"
   exit /b 0
 )
 if not exist "%~dp0php\php.exe" (
   call "%~dp0run-pos.bat"
   exit /b 0
 )
-start "SAJI POS Server" /min "%~dp0php\php.exe" -c "%~dp0php-runtime.ini" -S 127.0.0.1:8000 "%~dp0router.php"
+start "Dukani POS Server" /min "%~dp0php\php.exe" -c "%~dp0php-runtime.ini" -S 127.0.0.1:8000 "%~dp0router.php"
 timeout /t 2 /nobreak >nul
 start "" "http://127.0.0.1:8000"
 endlocal
 '@
-Set-Content -Path (Join-Path $stage 'start-saji-pos.bat') -Value $launcher -Encoding ASCII
+Set-Content -Path (Join-Path $stage 'start-dukani-pos.bat') -Value $launcher -Encoding ASCII
 
 $readme = @"
-SAJI Hardware POS $version - portable build
+Dukani POS $version - portable build
 
-1. Double-click saji-pos.exe (or start-saji-pos.bat)
+1. Double-click dukani-pos.exe (or start-dukani-pos.bat)
 2. Your browser opens at http://127.0.0.1:8000
 3. Default login: admin / admin123
 
 Data is stored in the data folder next to this file. Back it up regularly.
 If port 8000 is already in use, the launcher automatically tries 8001-8010.
-To stop the server, run saji-pos.exe --stop (or use the Start Menu shortcut
-"Stop SAJI POS Server" when installed).
+To stop the server, run dukani-pos.exe --stop (or use the Start Menu shortcut
+"Stop Dukani POS Server" when installed).
 
-A one-click Windows installer (SAJI-POS-$version-setup.exe) is built from this
+A one-click Windows installer (Dukani-POS-$version-setup.exe) is built from this
 same folder by packaging\build-installer.ps1.
 "@
 Set-Content -Path (Join-Path $stage 'README-PORTABLE.txt') -Value $readme -Encoding ASCII

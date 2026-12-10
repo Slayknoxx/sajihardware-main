@@ -1,6 +1,6 @@
 <?php
 /**
- * Shared KCB Buni client for the main Saji Hardware POS app.
+ * Shared KCB Buni client for the main Dukani POS app.
  * Based on the working standalone flow from kcb-buni-app.
  */
 

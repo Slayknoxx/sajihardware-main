@@ -1,4 +1,4 @@
-SAJI HARDWARE POS - QUICK REFERENCE GUIDE
+Dukani POS - QUICK REFERENCE GUIDE
 ==========================================
 
 ETIMS IMPLEMENTATION SUMMARY
@@ -35,7 +35,7 @@ DATABASE MIGRATION
 ==================
 
 Command:
-sqlite3 data/saji_pos.sqlite3 < api/migrations/001_add_etims_fields.sql
+sqlite3 data/dukani_pos.sqlite3 < api/migrations/001_add_etims_fields.sql
 
 Creates:
 - New columns in sales table (vat_amount, etims_status, etc.)
@@ -159,14 +159,14 @@ DEPLOYMENT STEPS
 ================
 
 1. Backup current database:
-   cp data/saji_pos.sqlite3 data/backup_$(date +%s).sqlite3
+   cp data/dukani_pos.sqlite3 data/backup_$(date +%s).sqlite3
 
 2. Copy new files:
    - api/VsculEtims.php
    - api/migrations/001_add_etims_fields.sql
 
 3. Run migration:
-   sqlite3 data/saji_pos.sqlite3 < api/migrations/001_add_etims_fields.sql
+   sqlite3 data/dukani_pos.sqlite3 < api/migrations/001_add_etims_fields.sql
 
 4. Update config.php with your KRA details
 

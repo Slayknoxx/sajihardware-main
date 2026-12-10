@@ -1,6 +1,6 @@
-# SAJI Hardware POS Deployment Guide
+# Dukani POS Deployment Guide
 
-This guide explains how to deploy the SAJI Hardware POS system in two modes:
+This guide explains how to deploy the Dukani POS system in two modes:
 
 1. Online deployment for a hosted server or VPS
 2. Offline deployment for a single computer or local network
@@ -53,7 +53,7 @@ Files important to deployment:
 - [lib/shifts.php](lib/shifts.php) - cash shift reconciliation
 - [lib/reset.php](lib/reset.php) - "Start afresh" business-data wipe
 - [.env](.env) - environment configuration
-- [data/saji_pos.sqlite3](data/saji_pos.sqlite3) - local SQLite database
+- [data/dukani_pos.sqlite3](data/dukani_pos.sqlite3) - local SQLite database
 
 ---
 
@@ -103,11 +103,11 @@ Best choice:
 
 Copy the project folder into:
 
-- C:\xampp\htdocs\sarihardware
+- C:\xampp\htdocs\dukani-pos
 
 Your project should look like this:
 
-- C:\xampp\htdocs\sarihardware\
+- C:\xampp\htdocs\dukani-pos\
   - router.php
   - api.php
   - public/
@@ -136,7 +136,7 @@ Use the project root router, not the public folder directly.
 Open a terminal in the project folder and run:
 
 ```powershell
-cd "C:\xampp\htdocs\sarihardware"
+cd "C:\xampp\htdocs\dukani-pos"
 & "C:\xampp\php\php.exe" -c ".\php.ini" -S localhost:8000 router.php
 ```
 
@@ -205,7 +205,7 @@ sudo apt install -y nginx php8.2-fpm php8.2-sqlite3 php8.2-curl
 Upload the full project folder to the server, for example:
 
 ```text
-/var/www/saji-pos/
+/var/www/dukani-pos/
 ```
 
 Make sure the project includes:
@@ -225,8 +225,8 @@ Example:
 ```apache
 <VirtualHost *:80>
     ServerName yourdomain.com
-    DocumentRoot /var/www/saji-pos
-    <Directory /var/www/saji-pos>
+    DocumentRoot /var/www/dukani-pos
+    <Directory /var/www/dukani-pos>
         AllowOverride All
         Require all granted
     </Directory>
@@ -263,9 +263,9 @@ If the project is served directly with Apache, the app should still work if the 
 Set permissions for the app and database:
 
 ```bash
-sudo chown -R www-data:www-data /var/www/saji-pos
-sudo chmod -R 775 /var/www/saji-pos/data
-sudo chmod -R 755 /var/www/saji-pos
+sudo chown -R www-data:www-data /var/www/dukani-pos
+sudo chmod -R 775 /var/www/dukani-pos/data
+sudo chmod -R 755 /var/www/dukani-pos
 ```
 
 This ensures the PHP process can read and write the SQLite database and logs.
@@ -409,14 +409,14 @@ The project already includes backup helpers and backup directory support.
 Recommended approach:
 
 - Daily backup at midnight
-- Copy [data/saji_pos.sqlite3](data/saji_pos.sqlite3) to a safe folder
+- Copy [data/dukani_pos.sqlite3](data/dukani_pos.sqlite3) to a safe folder
 - Keep at least 7 days of backups
 - Save one backup outside the server or computer
 
 Example:
 
 ```bash
-cp /var/www/saji-pos/data/saji_pos.sqlite3 /backup/saji-pos-$(date +%F).sqlite3
+cp /var/www/dukani-pos/data/dukani_pos.sqlite3 /backup/dukani-pos-$(date +%F).sqlite3
 ```
 
 ## 7. Database integrity monitoring
@@ -438,10 +438,10 @@ For Windows installations, add a daily task in Task Scheduler:
 3. Use your PHP CLI executable as the program (for example,
    `C:\xampp\php\php.exe`).
 4. Set arguments to
-   `-c "C:\xampp\php\php.ini" "C:\xampp\htdocs\sarihardware\scripts\check_integrity.php"`.
+   `-c "C:\xampp\php\php.ini" "C:\xampp\htdocs\dukani-pos\scripts\check_integrity.php"`.
    Replace both paths with the actual PHP and project locations.
 5. Set **Start in** to the project root (for example,
-   `C:\xampp\htdocs\sarihardware`) and run the task with the same account that
+   `C:\xampp\htdocs\dukani-pos`) and run the task with the same account that
    can write to the app's `data` directory.
 
 The scheduled task and the in-app daily fallback use the same local database
@@ -452,7 +452,7 @@ for operational errors.
 On Windows:
 
 ```powershell
-Copy-Item "C:\xampp\htdocs\sarihardware\data\saji_pos.sqlite3" "D:\Backups\saji-pos-backup.sqlite3"
+Copy-Item "C:\xampp\htdocs\dukani-pos\data\dukani_pos.sqlite3" "D:\Backups\dukani-pos-backup.sqlite3"
 ```
 
 ---

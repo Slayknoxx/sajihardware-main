@@ -7,7 +7,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $ini = Join-Path $root 'php-runtime.ini'
 $smoke = Join-Path $PSScriptRoot 'http_smoke.ps1'
 $port = 8011
-$logDir = Join-Path $env:TEMP 'saji-http-smoke'
+$logDir = Join-Path $env:TEMP 'dukani-http-smoke'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $stdout = Join-Path $logDir 'server.out.log'
 $stderr = Join-Path $logDir 'server.err.log'

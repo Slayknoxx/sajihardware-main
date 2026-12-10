@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin.php
+Disallow: /data/
+Disallow: /api.php
+Disallow: /download.php
+Disallow: /callback.php

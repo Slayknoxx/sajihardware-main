@@ -1,6 +1,6 @@
 # Backlog
 
-Remaining deferred work for SAJI Hardware POS. Completed work is summarized at
+Remaining deferred work for Dukani POS. Completed work is summarized at
 the bottom for reference.
 
 ## Licensing (removed in 1.3.0)
