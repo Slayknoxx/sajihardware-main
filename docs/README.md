@@ -13,37 +13,34 @@ this version has no checkout API and no review database. Instead:
 Everything visual (hero, screenshots, pricing, FAQ, tour tabs, currency toggle)
 matches the PHP site.
 
-## Publish it
+## Where it is published
 
-Upload **the contents of this `docs/` folder** — not the whole project:
+Live at **https://slayknoxx.github.io/sajihardware-main/**.
 
+GitHub Pages publishes the **`gh-pages`** branch of this repository (root
+folder). That branch contains exactly the contents of this `docs/` folder, with
+`index.html` at the top. `.nojekyll` stops GitHub from running Jekyll over it.
+Nothing else in the project is published.
+
+Only upload `docs/` — never the project root.
+
+## Updating the live site
+
+Edit, re-export, then publish:
+
+```powershell
+$env:PHP_INI_SCAN_DIR=""
+php -c .\php-runtime.ini tools\export-static-site.php `
+  --url=https://slayknoxx.github.io/sajihardware-main
+powershell -File tools\publish-pages.ps1
 ```
-docs/
-  .nojekyll
-  index.html
-  legal-terms.html
-  legal-refunds.html
-  legal-privacy.html
-  robots.txt
-  sitemap.xml
-  assets/site.css
-  assets/site.js
-  assets/img/...
-```
 
-1. Create a repository (for example `dukani-pos-site`) or use this repo.
-2. Copy the contents of `docs/` to the repo root, **or** leave them in `docs/`
-   if you publish from this repository.
-3. In GitHub: **Settings → Pages → Build and deployment**
-   - Source: **Deploy from a branch**
-   - Branch: `main`, folder: `/ (root)` or `/docs`
-4. Open `https://<username>.github.io/<repository>/`.
+`tools/publish-pages.ps1` copies `docs/` into a temporary repository and
+force-pushes it to `gh-pages`. If the repository is renamed, the Pages URL
+changes with it — re-export with the new `--url` so canonical/OG/sitemap stay
+correct.
 
-`.nojekyll` must be uploaded (it stops GitHub's Jekyll step from touching the
-files). The file starts with a dot, so make sure your upload tool shows hidden
-files.
-
-## Before you publish
+## Before you go live for real
 
 These placeholders are in the exported pages and are refreshed from
 `site/config.php` / `site/.env` when you re-export:
@@ -51,27 +48,18 @@ These placeholders are in the exported pages and are refreshed from
 - WhatsApp number — currently `254700000000`
 - email — `sales@dukanipos.co.ke`
 - phone — `+254 700 000 000`
-- canonical/OG URL — `https://dukanipos.co.ke`
+- canonical/OG URL — `https://slayknoxx.github.io/sajihardware-main/`
 
-Set real values in `site/.env` (or pass them on the command line) and re-export.
+Set real values in `site/.env` (or pass them on the command line) and re-export
+before pointing a real domain or advertising the page.
 
-## Regenerate after changing the design
+## What the exporter does
 
-From the project root:
-
-```powershell
-$env:PHP_INI_SCAN_DIR=""
-php -c .\php-runtime.ini tools\export-static-site.php `
-  --whatsapp=254712345678 `
-  --email=sales@dukanipos.co.ke `
-  --phone="+254 712 345 678" `
-  --url=https://dukanipos.co.ke
-```
-
-The exporter renders `site/index.php` and `site/legal.php` with
-`DUKANI_STATIC_EXPORT` defined, rewrites `.php` links to `.html`, and copies
-`site.css` plus the images. It does **not** touch `docs/assets/site.js` — that
-file is the static-site script and is maintained by hand.
+`tools/export-static-site.php` renders `site/index.php` and `site/legal.php`
+with `DUKANI_STATIC_EXPORT` defined, rewrites `.php` links to `.html`, and
+copies `site.css` plus the images. It does **not** touch
+`docs/assets/site.js` — that file is the static-site script and is maintained
+by hand.
 
 ## What this version cannot do
 
