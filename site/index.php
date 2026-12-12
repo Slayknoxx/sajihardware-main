@@ -11,7 +11,13 @@ $reviews = review_approved(12);
 $summary = review_summary();
 $year    = date('Y');
 $mode    = (string)$config['payment']['mode'];
-$pricingNote = $mode === 'demo' ? 'Preview mode: checkout is simulated until a payment gateway is connected.' : 'Secure checkout · M-Pesa, Visa & Mastercard';
+// The static export (tools/export-static-site.php) renders this same page for
+// GitHub Pages. There is no PHP backend there, so checkout and reviews hand
+// off to WhatsApp instead of calling api.php.
+$staticExport = defined('DUKANI_STATIC_EXPORT');
+$pricingNote = $staticExport
+    ? 'Order on WhatsApp · M-Pesa, Visa & Mastercard'
+    : ($mode === 'demo' ? 'Preview mode: checkout is simulated until a payment gateway is connected.' : 'Secure checkout · M-Pesa, Visa & Mastercard');
 
 $faqs = [
     ['Do I need the internet to use it?', 'No. Every sale, product and report lives in a local SQLite database on your shop computer, so checkout keeps working through any outage. Internet is only needed for optional services like KRA eTIMS submission, M-Pesa STK Push and card payments.'],
@@ -522,13 +528,17 @@ $steps = [
                 </div>
                 <ul class="summary-includes" id="summaryIncludes"></ul>
                 <p class="summary-note"><?= icon('bolt', 'ico xs') ?> Licence key issued instantly after payment.</p>
-                <?php if ($mode === 'demo'): ?>
+                <?php if ($staticExport): ?>
+                    <p class="demo-note"><?= icon('code', 'ico xs') ?> This is the static preview site, so payment cannot be taken here. Send your order on WhatsApp and we will reply with a secure M-Pesa or card payment link.</p>
+                <?php elseif ($mode === 'demo'): ?>
                     <p class="demo-note"><?= icon('code', 'ico xs') ?> Preview mode — this checkout is simulated. Connect Paystack, Flutterwave or manual M-Pesa in <code>site/.env</code> to take real money.</p>
                 <?php endif; ?>
             </div>
 
             <form class="checkout-form" id="orderForm" novalidate>
-                <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+                <?php if (!$staticExport): ?>
+                    <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+                <?php endif; ?>
                 <input type="hidden" name="plan" id="planInput" value="business">
                 <div class="field-row">
                     <label>Full name<input name="name" autocomplete="name" required maxlength="80" placeholder="e.g. John Wekesa"></label>
@@ -548,13 +558,25 @@ $steps = [
                 <p class="form-error" id="orderError" role="alert" hidden></p>
 
                 <button class="btn btn-primary btn-block btn-lg" type="submit" id="orderSubmit">
-                    Pay <span id="payAmount">Ksh 39,500</span>
+                    <?= $staticExport ? 'Order' : 'Pay' ?> <span id="payAmount">Ksh 39,500</span>
                 </button>
                 <p class="secure-note" id="fxNote" hidden><?= icon('bolt', 'ico xs') ?> USD is shown for reference — you are charged the KES amount.</p>
-                <p class="secure-note"><?= icon('shield', 'ico xs') ?> Secure checkout · Card &amp; M-Pesa · No card details touch our server</p>
+                <p class="secure-note"><?= icon('shield', 'ico xs') ?> <?= $staticExport ? 'We reply with a secure payment link · No card details touch this site' : 'Secure checkout · Card &amp; M-Pesa · No card details touch our server' ?></p>
             </form>
         </div>
 
+        <?php if ($staticExport): ?>
+        <div class="checkout-state" id="checkoutHandoff" hidden>
+            <span class="state-icon"><?= icon('whatsapp', 'ico') ?></span>
+            <h2>Send your order on WhatsApp</h2>
+            <p>Check the details below and tap the button. We reply with a secure M-Pesa or card payment link, then issue your licence key straight after payment.</p>
+            <div class="manual-lines" id="manualLines"></div>
+            <a class="btn btn-primary btn-block" id="manualWhatsapp" href="#" target="_blank" rel="noopener"><?= icon('whatsapp', 'ico sm') ?> Send order on WhatsApp</a>
+            <a class="btn btn-ghost btn-block" id="manualEmail" href="#">Or email <?= h($config['email']) ?></a>
+            <button class="btn btn-ghost btn-block" type="button" data-close>I&rsquo;ll do this later</button>
+            <p class="manual-note" id="manualNote"></p>
+        </div>
+        <?php else: ?>
         <div class="checkout-state" id="checkoutManual" hidden>
             <span class="state-icon"><?= icon('phone', 'ico') ?></span>
             <h2>Complete your M-Pesa payment</h2>
@@ -599,6 +621,7 @@ $steps = [
 
             <button class="btn btn-ghost btn-block" type="button" data-close>Done</button>
         </div>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -611,7 +634,9 @@ $steps = [
             <p class="eyebrow">Your experience</p>
             <h2 id="reviewTitle">Write a review</h2>
             <p class="modal-sub">Reviews are checked before publishing. Please use the shop name you actually run.</p>
-            <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+            <?php if (!$staticExport): ?>
+                <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+            <?php endif; ?>
             <input type="hidden" name="rating" id="reviewRating" value="5">
 
             <fieldset class="rating-picker">
@@ -640,37 +665,63 @@ $steps = [
             <p class="form-error" id="reviewError" role="alert" hidden></p>
             <button class="btn btn-primary btn-block" type="submit" id="reviewSubmit">Submit review</button>
         </form>
+        <?php if ($staticExport): ?>
+        <div class="checkout-state" id="reviewThanks" hidden>
+            <span class="state-icon ok"><?= icon('check', 'ico') ?></span>
+            <h2>Send it on WhatsApp</h2>
+            <p>Your review is ready in the WhatsApp message. Send it and we will publish it here after a quick check.</p>
+            <a class="btn btn-primary btn-block" id="reviewWhatsapp" href="#" target="_blank" rel="noopener"><?= icon('whatsapp', 'ico sm') ?> Open WhatsApp</a>
+            <button class="btn btn-ghost btn-block" type="button" data-close>Close</button>
+        </div>
+        <?php else: ?>
         <div class="checkout-state" id="reviewThanks" hidden>
             <span class="state-icon ok"><?= icon('check', 'ico') ?></span>
             <h2>Thank you.</h2>
             <p>Your review is in the queue. Once it is approved it will appear on this page.</p>
             <button class="btn btn-ghost btn-block" type="button" data-close>Close</button>
         </div>
+        <?php endif; ?>
     </div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+<?php
+$jsPlans = array_map(static fn(array $p): array => [
+    'id'       => $p['id'],
+    'name'     => $p['name'],
+    'kes'      => (int)$p['kes'],
+    'usd'      => (int)$p['usd'],
+    'tills'    => $p['tills'],
+    'support'  => $p['support'],
+    'features' => $p['features'],
+], $plans);
+
+$sitePayload = $staticExport
+    ? [
+        'static'   => true,
+        'mode'     => 'whatsapp',
+        'whatsapp' => $config['whatsapp'],
+        'email'    => $config['email'],
+        'phone'    => $config['phone'],
+        'currency' => $config['currency'],
+        'rate'     => $config['usd_rate'],
+        'plans'    => $jsPlans,
+    ]
+    : [
+        'api'         => site_url('api.php'),
+        'csrf'        => csrf_token(),
+        'mode'        => $mode,
+        'currency'    => $config['currency'],
+        'rate'        => $config['usd_rate'],
+        'plans'       => $jsPlans,
+        'downloads'   => (bool)is_file((string)$config['download_file']),
+        'mailEnabled' => (bool)$config['mail']['enabled'],
+        'initialOrder' => isset($_GET['paid'], $_GET['t']) ? ['ref' => (string)$_GET['paid'], 'token' => (string)$_GET['t']] : null,
+    ];
+?>
 <script>
-window.DUKANI_SITE = <?= json_encode([
-    'api'      => site_url('api.php'),
-    'csrf'     => csrf_token(),
-    'mode'     => $mode,
-    'currency' => $config['currency'],
-    'rate'     => $config['usd_rate'],
-    'plans'    => array_map(static fn(array $p): array => [
-        'id'       => $p['id'],
-        'name'     => $p['name'],
-        'kes'      => (int)$p['kes'],
-        'usd'      => (int)$p['usd'],
-        'tills'    => $p['tills'],
-        'support'  => $p['support'],
-        'features' => $p['features'],
-    ], $plans),
-    'downloads' => (bool)is_file((string)$config['download_file']),
-    'mailEnabled' => (bool)$config['mail']['enabled'],
-    'initialOrder' => isset($_GET['paid'], $_GET['t']) ? ['ref' => (string)$_GET['paid'], 'token' => (string)$_GET['t']] : null,
-], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
+window.DUKANI_SITE = <?= json_encode($sitePayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <script src="assets/site.js?v=<?= h($config['app_version']) ?>" defer></script>
 </body>

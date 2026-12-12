@@ -188,7 +188,8 @@ p { margin: 0 0 1em; }
 .hero {
     position: relative;
     overflow: hidden;
-    padding: 72px 0 0;
+    /* The stat strip is translated down 34px; keep it inside the clipped hero. */
+    padding: 72px 0 34px;
     background:
         radial-gradient(900px 500px at 84% 8%, rgba(176, 5, 60, .10), transparent 62%),
         radial-gradient(760px 460px at 8% 32%, rgba(21, 84, 97, .10), transparent 60%),

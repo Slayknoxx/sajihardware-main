@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://slayknoxx.github.io/sajihardware-main/sitemap.xml
