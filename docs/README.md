@@ -40,18 +40,17 @@ force-pushes it to `gh-pages`. If the repository is renamed, the Pages URL
 changes with it — re-export with the new `--url` so canonical/OG/sitemap stay
 correct.
 
-## Before you go live for real
+## Contact details
 
-These placeholders are in the exported pages and are refreshed from
-`site/config.php` / `site/.env` when you re-export:
+The exported pages use:
 
-- WhatsApp number — currently `254700000000`
-- email — `sales@dukanipos.co.ke`
-- phone — `+254 700 000 000`
+- WhatsApp — `254112982306`
+- email — `kimtaihassan131@gmail.com`
+- phone — `+254 112 982 306`
 - canonical/OG URL — `https://slayknoxx.github.io/sajihardware-main/`
 
-Set real values in `site/.env` (or pass them on the command line) and re-export
-before pointing a real domain or advertising the page.
+Change them in `site/config.php` (or `site/.env`) and re-export. If a real
+domain is attached later, re-export with the new `--url` as well.
 
 ## What the exporter does
 

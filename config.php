@@ -64,7 +64,7 @@ if (!function_exists('env_int')) {
 define('APP_NAME', 'Dukani POS');
 define('APP_VERSION', '1.3.1');
 define('COMPANY_NAME', 'Dukani POS');
-define('COMPANY_EMAIL', 'sales@dukanipos.co.ke');
+define('COMPANY_EMAIL', 'kimtaihassan131@gmail.com');
 define('COMPANY_LOCATION', 'Nairobi, Kenya');
 define('VAT_RATE', 0.16);
 

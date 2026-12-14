@@ -68,9 +68,9 @@ return [
     'company'      => 'Dukani POS',
     'tagline'      => 'The point of sale built for Kenyan shops and supermarkets.',
     'domain'       => (string)site_env('SITE_DOMAIN', 'dukanipos.co.ke'),
-    'email'        => (string)site_env('SALES_EMAIL', 'sales@dukanipos.co.ke'),
-    'phone'        => (string)site_env('SALES_PHONE', '+254 700 000 000'),
-    'whatsapp'     => (string)site_env('SALES_WHATSAPP', '254700000000'),
+    'email'        => (string)site_env('SALES_EMAIL', 'kimtaihassan131@gmail.com'),
+    'phone'        => (string)site_env('SALES_PHONE', '+254 112 982 306'),
+    'whatsapp'     => (string)site_env('SALES_WHATSAPP', '254112982306'),
     'location'     => 'Nairobi, Kenya',
     'app_version'  => '1.3.1',
     // --- Money ---------------------------------------------------------------
