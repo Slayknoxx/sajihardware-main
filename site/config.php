@@ -64,9 +64,9 @@ return [
     // --- Identity ------------------------------------------------------------
     'site_url'     => rtrim((string)site_env('SITE_URL', $detectedUrl), '/'),
     'product'      => 'Dukani POS',
-    'product_long' => 'Dukani Hardware POS',
+    'product_long' => 'Dukani Retail POS',
     'company'      => 'Dukani POS',
-    'tagline'      => 'The point of sale built for Kenyan hardware stores.',
+    'tagline'      => 'The point of sale built for Kenyan shops and supermarkets.',
     'domain'       => (string)site_env('SITE_DOMAIN', 'dukanipos.co.ke'),
     'email'        => (string)site_env('SALES_EMAIL', 'sales@dukanipos.co.ke'),
     'phone'        => (string)site_env('SALES_PHONE', '+254 700 000 000'),

@@ -467,7 +467,7 @@
         if (!reviews.length) {
             list.innerHTML = `<div class="review-empty"><span class="empty-icon">${$('.empty-icon')?.innerHTML || ''}</span>
                 <h3>No reviews yet — be the first.</h3>
-                <p>Using Dukani POS in your shop? Tell other shopkeepers what changed. Reviews are published after a quick check.</p>
+                <p>Using Dukani POS in your shop? Tell other shop owners what changed. Reviews are published after a quick check.</p>
                 <button class="btn btn-primary btn-sm" type="button" data-review-open>Write the first review</button></div>`;
             $$('[data-review-open]', list).forEach((button) => button.addEventListener('click', openReview));
             return;

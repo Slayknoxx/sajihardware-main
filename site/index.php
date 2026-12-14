@@ -41,7 +41,7 @@ $stats = [
 $features = [
     ['bolt', 'Checkout that keeps up', 'Scan a barcode or search, apply a line or cart discount, take cash, M-Pesa, card, voucher or credit — even mixed payments — and print a branded receipt in seconds.'],
     ['wifi-off', 'Works when the internet does not', 'Sales, stock and reports run entirely on the shop computer. Power cuts and dead fibre links no longer stop you from selling.'],
-    ['box', 'Stock you can actually trust', 'Per-branch stock, reorder levels, restocking with buying-price updates, and a full stock movement ledger so every bag of cement is accounted for.'],
+    ['box', 'Stock you can actually trust', 'Per-branch stock, reorder levels, restocking with buying-price updates, and a full stock movement ledger so every packet, crate and kilo is accounted for.'],
     ['truck', 'Purchasing without the paperwork', 'Raise purchase orders with per-line costs, receive partially, auto-post supplier credit, then pay suppliers and track the balance.'],
     ['users', 'Customer credit, under control', 'Save customers with balances, settle payments oldest-first, and see receivables ageing before it becomes a problem.'],
     ['clock', 'Cash shifts that balance', 'Open a shift with a float, close it with declared cash, and instantly see expected cash versus variance for every cashier.'],
@@ -64,14 +64,14 @@ $steps = [
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= h($config['product']) ?> — Point of sale for Kenyan hardware stores</title>
-<meta name="description" content="Offline-first Windows POS built for Kenyan hardware stores: barcode checkout, stock control, customer credit, cash shifts, analytics and KRA eTIMS. One-off licence from Ksh 19,500.">
+<title><?= h($config['product']) ?> — Point of sale for Kenyan shops &amp; supermarkets</title>
+<meta name="description" content="Offline-first Windows POS built for Kenyan shops and supermarkets: barcode checkout, stock control, customer credit, cash shifts, analytics and KRA eTIMS. One-off licence from Ksh 19,500.">
 <meta name="theme-color" content="#101d24">
 <link rel="canonical" href="<?= h(site_url()) ?>">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="<?= h($config['product']) ?>">
-<meta property="og:title" content="<?= h($config['product']) ?> — run your hardware shop from one screen">
-<meta property="og:description" content="Offline-first POS for Kenyan hardware stores. Barcode checkout, stock, credit, cash shifts, analytics and KRA eTIMS. One-off licence, no monthly fees.">
+<meta property="og:title" content="<?= h($config['product']) ?> — run your shop or supermarket from one screen">
+<meta property="og:description" content="Offline-first POS for Kenyan shops and supermarkets. Barcode checkout, stock, credit, cash shifts, analytics and KRA eTIMS. One-off licence, no monthly fees.">
 <meta property="og:url" content="<?= h(site_url()) ?>">
 <meta property="og:image" content="<?= h(site_url('assets/img/shot-sales.png')) ?>">
 <meta name="twitter:card" content="summary_large_image">
@@ -133,9 +133,9 @@ $steps = [
         <div class="hero-glow" aria-hidden="true"></div>
         <div class="shell hero-grid">
             <div class="hero-copy">
-                <p class="eyebrow"><span class="pulse"></span> Built in a Kenyan hardware store</p>
-                <h1>Run your whole hardware shop from <span class="accent">one screen.</span></h1>
-                <p class="lede">Dukani POS is the offline-first point of sale for hardware stores — barcode checkout, stock, supplier orders, customer credit, cash shifts and KRA eTIMS, in one fast Windows app.</p>
+                <p class="eyebrow"><span class="pulse"></span> Built in a Kenyan shop</p>
+                <h1>Run your whole shop or supermarket from <span class="accent">one screen.</span></h1>
+                <p class="lede">Dukani POS is the offline-first point of sale for shops and supermarkets — barcode checkout, stock, supplier orders, customer credit, cash shifts and KRA eTIMS, in one fast Windows app.</p>
                 <div class="hero-cta">
                     <button class="btn btn-primary btn-lg" type="button" data-buy="business">
                         Get your licence <?= icon('arrow', 'ico sm') ?>
@@ -168,7 +168,7 @@ $steps = [
                     <span class="float-icon warn"><?= icon('box', 'ico sm') ?></span>
                     <div>
                         <strong>Low stock</strong>
-                        <span>Cement 32.5R — 4 bags left</span>
+                        <span>Maize flour 2kg — 4 packets left</span>
                     </div>
                 </div>
 
@@ -196,12 +196,12 @@ $steps = [
         <div class="shell story-grid">
             <div class="story-copy">
                 <p class="eyebrow muted">Built in the shop, not in a boardroom</p>
-                <h2>It runs a real hardware business every day.</h2>
-                <p>Dukani POS was not designed from a pitch deck. It was built inside a working hardware store — one that sells cement by the bag, nails by the kilo and iron sheets by the piece, and needs change for a thousand-shilling note at 7 pm.</p>
+                <h2>It runs a real shop every day.</h2>
+                <p>Dukani POS was not designed from a pitch deck. It was built inside a working duka — one that sells unga by the packet, sugar by the kilo and sodas by the crate, and needs change for a thousand-shilling note at 7 pm.</p>
                 <p>Every feature comes from a problem the shop actually had: a cashier whose shift did not balance, a customer whose credit was ageing, a supplier delivery that arrived in two parts, or a stock count that never matched the shelf.</p>
                 <ul class="tick-list">
                     <li><?= icon('check', 'ico xs') ?> Same software, sold to other shops</li>
-                    <li><?= icon('check', 'ico xs') ?> Your branding, your data, your hardware</li>
+                    <li><?= icon('check', 'ico xs') ?> Your branding, your data, your shop</li>
                     <li><?= icon('check', 'ico xs') ?> No cloud lock-in, no per-sale fees</li>
                 </ul>
             </div>
@@ -375,7 +375,7 @@ $steps = [
             <div class="section-head split">
                 <div>
                     <p class="eyebrow">From the counter</p>
-                    <h2>What shopkeepers say.</h2>
+                    <h2>What shop owners say.</h2>
                 </div>
                 <button class="btn btn-outline" type="button" id="reviewOpen">Write a review</button>
             </div>
@@ -403,7 +403,7 @@ $steps = [
                         <div class="review-empty" id="reviewEmpty">
                             <span class="empty-icon"><?= icon('receipt', 'ico') ?></span>
                             <h3>No reviews yet — be the first.</h3>
-                            <p>Using Dukani POS in your shop? Tell other shopkeepers what changed. Reviews are published after a quick check.</p>
+                            <p>Using Dukani POS in your shop? Tell other shop owners what changed. Reviews are published after a quick check.</p>
                             <button class="btn btn-primary btn-sm" type="button" data-review-open>Write the first review</button>
                         </div>
                     <?php else: ?>
@@ -542,7 +542,7 @@ $steps = [
                 <input type="hidden" name="plan" id="planInput" value="business">
                 <div class="field-row">
                     <label>Full name<input name="name" autocomplete="name" required maxlength="80" placeholder="e.g. John Wekesa"></label>
-                    <label>Shop / business<input name="business" autocomplete="organization" maxlength="120" placeholder="e.g. Wekesa Hardware"></label>
+                    <label>Shop / business<input name="business" autocomplete="organization" maxlength="120" placeholder="e.g. Wekesa Stores"></label>
                 </div>
                 <div class="field-row">
                     <label>Email<input name="email" type="email" autocomplete="email" required maxlength="120" placeholder="you@example.com"></label>
