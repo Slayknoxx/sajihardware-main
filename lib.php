@@ -628,7 +628,7 @@ function run_schema_migrations(): void
     }
 }
 
-function reset_default_admin_once(): void
+function record_admin_password_migration_once(): void
 {
     $applied = (int)db()->query('SELECT COUNT(*) FROM schema_migrations WHERE version = 2')->fetchColumn();
     if ($applied > 0) {
@@ -642,15 +642,40 @@ function reset_default_admin_once(): void
             db_commit();
             return;
         }
-        $admin = db()->prepare('SELECT id FROM users WHERE username = ?');
-        $admin->execute(['admin']);
-        $adminId = $admin->fetchColumn();
-        if ($adminId !== false) {
-            db()->prepare("UPDATE users SET password_hash=?, role='ADMIN', active=1, must_change_password=0, session_version=session_version+1 WHERE id=?")
-                ->execute([hash_password_local('admin123'), (int)$adminId]);
-            db()->prepare('DELETE FROM login_attempts WHERE username=?')->execute(['admin']);
-        }
         db()->prepare('INSERT INTO schema_migrations(version) VALUES(2)')->execute();
+        db_commit();
+    } catch (Throwable $e) {
+        if (db_in_transaction()) {
+            db_rollback();
+        }
+        throw $e;
+    }
+}
+
+function rotate_default_admin_password_once(): void
+{
+    $applied = (int)db()->query('SELECT COUNT(*) FROM schema_migrations WHERE version = 3')->fetchColumn();
+    if ($applied > 0) {
+        return;
+    }
+
+    db_begin_immediate();
+    try {
+        $applied = (int)db()->query('SELECT COUNT(*) FROM schema_migrations WHERE version = 3')->fetchColumn();
+        if ($applied > 0) {
+            db_commit();
+            return;
+        }
+
+        $admin = db()->prepare('SELECT id, password_hash FROM users WHERE username = ?');
+        $admin->execute(['admin']);
+        $admin = $admin->fetch();
+        if ($admin && verify_password_local('admin123', (string)$admin['password_hash'])) {
+            db()->prepare('UPDATE users SET password_hash = ?, must_change_password = 1, session_version = session_version + 1 WHERE id = ?')
+                ->execute([hash_password_local(bin2hex(random_bytes(32))), (int)$admin['id']]);
+            db()->prepare('DELETE FROM login_attempts WHERE username = ?')->execute(['admin']);
+        }
+        db()->prepare('INSERT INTO schema_migrations(version) VALUES(3)')->execute();
         db_commit();
     } catch (Throwable $e) {
         if (db_in_transaction()) {
@@ -1092,10 +1117,11 @@ function init_db(): void
 
     $adminExists = (int)$pdo->query('SELECT COUNT(*) FROM users WHERE username = "admin"')->fetchColumn();
     if ($adminExists === 0) {
-        $stmt = $pdo->prepare('INSERT INTO users(username, full_name, password_hash, role, branch, must_change_password) VALUES(?,?,?,?,?,0)');
-        $stmt->execute(['admin', 'System Administrator', hash_password_local('admin123'), 'ADMIN', 'Main']);
+        $stmt = $pdo->prepare('INSERT INTO users(username, full_name, password_hash, role, branch, must_change_password) VALUES(?,?,?,?,?,1)');
+        $stmt->execute(['admin', 'System Administrator', hash_password_local(bin2hex(random_bytes(32))), 'ADMIN', 'Main']);
     }
-    reset_default_admin_once();
+    record_admin_password_migration_once();
+    rotate_default_admin_password_once();
     if ((int)$pdo->query('SELECT COUNT(*) FROM branches')->fetchColumn() === 0) {
         $pdo->prepare('INSERT INTO branches(name, location, phone) VALUES(?,?,?)')->execute(['Main', COMPANY_LOCATION, '']);
     }

@@ -14,12 +14,16 @@ header('X-Frame-Options: DENY');
 
 $config = site_config();
 $expected = (string)$config['admin_token'];
-$provided = (string)($_POST['token'] ?? $_GET['token'] ?? '');
-$authorised = !empty($_SESSION['site_admin']);
+$tokenConfigured = site_admin_token_is_configured($expected);
+$provided = (string)($_POST['token'] ?? '');
+$tokenSessionHash = hash('sha256', $expected);
+$authorised = $tokenConfigured
+    && isset($_SESSION['site_admin_token_hash'])
+    && hash_equals($tokenSessionHash, (string)$_SESSION['site_admin_token_hash']);
 
-if (!$authorised && $provided !== '' && hash_equals($expected, $provided)) {
+if (!$authorised && $tokenConfigured && $provided !== '' && hash_equals($expected, $provided)) {
     session_regenerate_id(true);
-    $_SESSION['site_admin'] = true;
+    $_SESSION['site_admin_token_hash'] = $tokenSessionHash;
     $authorised = true;
 }
 
@@ -105,9 +109,6 @@ $mode = (string)$config['payment']['mode'];
 if ($mode === 'demo') {
     $warnings[] = 'Payment mode is <strong>demo</strong> — every checkout is marked paid for free. Set PAYMENT_MODE in site/.env before going live. On a live domain demo checkout is blocked unless ALLOW_DEMO=true.';
 }
-if ($expected === 'change-me-before-launch') {
-    $warnings[] = 'ADMIN_TOKEN is still the default. Change it in site/.env.';
-}
 if (site_config('secret') === 'dev-secret-change-me') {
     $warnings[] = 'SITE_SECRET is still the default. Set a long random value in site/.env.';
 }
@@ -149,12 +150,16 @@ function status_pill(string $status): string
 <?php if (!$authorised): ?>
     <section class="admin-login">
         <h1>Site admin</h1>
-        <p>Enter the admin token from <code>site/.env</code> to manage orders and reviews.</p>
+        <?php if (!$tokenConfigured): ?>
+            <p class="form-error">The dashboard is locked. Set <code>ADMIN_TOKEN</code> in <code>site/.env</code> to a random value at least 32 characters long.</p>
+        <?php else: ?>
+            <p>Enter the admin token from <code>site/.env</code> to manage orders and reviews.</p>
+        <?php endif; ?>
         <form method="post" action="admin.php">
-            <label>Admin token<input type="password" name="token" autocomplete="current-password" required></label>
+            <label>Admin token<input type="password" name="token" autocomplete="current-password" required<?= $tokenConfigured ? '' : ' disabled' ?>></label>
             <button class="btn btn-primary" type="submit">Open dashboard</button>
         </form>
-        <?php if ($provided !== ''): ?><p class="form-error">That token was not accepted.</p><?php endif; ?>
+        <?php if ($tokenConfigured && $provided !== ''): ?><p class="form-error">That token was not accepted.</p><?php endif; ?>
     </section>
 <?php else: ?>
     <?php if ($notice): ?><div class="admin-notice"><?= h($notice) ?></div><?php endif; ?>

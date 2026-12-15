@@ -11,7 +11,7 @@ declare(strict_types=1);
  *   php -c .\php-runtime.ini tools\reset_password.php --user=admin --password="NewSecret123!"
  *
  * When --password is omitted a strong temporary password is generated and
- * printed once. Password changes are not forced at login.
+ * printed once. Use this to initialize the admin account on first startup.
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -76,7 +76,7 @@ try {
     } else {
         echo "The supplied password is active.\n";
     }
-    echo "The password is active immediately.\n";
+    echo "The password is active immediately. Keep it private and change it after signing in.\n";
     exit(0);
 } catch (Throwable $e) {
     fwrite(STDERR, 'Password reset failed: ' . $e->getMessage() . "\n");

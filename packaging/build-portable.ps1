@@ -34,6 +34,10 @@ Get-ChildItem -Force $root | Where-Object { $exclude -notcontains $_.Name } | Fo
     Copy-Item -Path $_.FullName -Destination $stage -Recurse -Force
 }
 
+$toolsDir = Join-Path $stage 'tools'
+New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
+Copy-Item -Path (Join-Path $root 'tools\reset_password.php') -Destination $toolsDir -Force
+
 foreach ($dir in @('data', 'data\backups', 'data\logs', 'public\uploads')) {
     New-Item -ItemType Directory -Force -Path (Join-Path $stage $dir) | Out-Null
 }
@@ -102,7 +106,10 @@ Dukani POS $version - portable build
 
 1. Double-click dukani-pos.exe (or start-dukani-pos.bat)
 2. Your browser opens at http://127.0.0.1:8000
-3. Default login: admin / admin123
+3. Initialize the admin password once:
+   - bundled PHP: php\php.exe -c php-runtime.ini tools\reset_password.php --user=admin
+   - system PHP:  php -c php-runtime.ini tools\reset_password.php --user=admin
+   The command prints a strong temporary password once; keep it private.
 
 Data is stored in the data folder next to this file. Back it up regularly.
 If port 8000 is already in use, the launcher automatically tries 8001-8010.

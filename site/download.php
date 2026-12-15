@@ -13,6 +13,13 @@ $token = trim((string)($_GET['token'] ?? ''));
 
 header('X-Robots-Tag: noindex, nofollow');
 
+if (!site_secret_is_configured()) {
+    http_response_code(503);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "Downloads are temporarily unavailable. Please contact us.\n";
+    exit;
+}
+
 $order = valid_reference($reference) ? order_find($reference) : null;
 if ($order === null || !hash_equals(download_token($order), $token)) {
     http_response_code(404);

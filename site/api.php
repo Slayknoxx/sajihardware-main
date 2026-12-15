@@ -52,6 +52,10 @@ function public_order(array $order): array
 }
 
 try {
+    if (in_array($action, ['checkout', 'order', 'status'], true) && !site_secret_is_configured()) {
+        json_response(['ok' => false, 'error' => 'Secure order access is not configured. Please contact us.'], 503);
+    }
+
     if ($action === 'checkout') {
         if ($method !== 'POST') {
             json_response(['ok' => false, 'error' => 'Method not allowed.'], 405);

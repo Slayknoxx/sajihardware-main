@@ -196,7 +196,7 @@ return [
     ],
 
     // --- Admin ---------------------------------------------------------------
-    // Change this before going live: admin.php?token=...
+    // Set a random token (at least 32 characters) before enabling the dashboard.
     'admin_token' => (string)site_env('ADMIN_TOKEN', 'change-me-before-launch'),
     'secret'      => (string)site_env('SITE_SECRET', 'dev-secret-change-me'),
 ];

@@ -206,9 +206,39 @@ function site_is_local(): bool
     if (PHP_SAPI === 'cli') {
         return true;
     }
-    $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    if (PHP_SAPI !== 'cli-server') {
+        return false;
+    }
+
+    return site_request_is_local(
+        (string)($_SERVER['HTTP_HOST'] ?? ''),
+        (string)($_SERVER['REMOTE_ADDR'] ?? '')
+    );
+}
+
+function site_request_is_local(string $requestHost, string $remoteAddress): bool
+{
+    $host = strtolower($requestHost);
     $host = preg_replace('/:\d+$/', '', $host) ?? $host;
-    return in_array($host, ['localhost', '127.0.0.1', '::1', '[::1]'], true);
+    $remoteIp = strtolower(trim($remoteAddress));
+    if (str_starts_with($remoteIp, '::ffff:')) {
+        $remoteIp = substr($remoteIp, 7);
+    }
+
+    return in_array($host, ['localhost', '127.0.0.1', '::1', '[::1]'], true)
+        && in_array($remoteIp, ['127.0.0.1', '::1'], true);
+}
+
+function site_secret_is_configured(?string $secret = null): bool
+{
+    $secret ??= (string)site_config('secret');
+    return strlen($secret) >= 32 && $secret !== 'dev-secret-change-me';
+}
+
+function site_admin_token_is_configured(?string $token = null): bool
+{
+    $token ??= (string)site_config('admin_token');
+    return strlen($token) >= 32 && $token !== 'change-me-before-launch';
 }
 
 /** Tiny inline icon set so pages stay dependency-free. */

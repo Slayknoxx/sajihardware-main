@@ -130,16 +130,22 @@ try {
     $log = file_get_contents($tmp . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR . 'app.log');
     $logRecord = json_decode(trim((string)$log), true);
     check('application log uses structured JSON lines', is_array($logRecord) && $logRecord['level'] === 'info' && $logRecord['message'] === 'phase2 smoke log');
-    db()->prepare('DELETE FROM schema_migrations WHERE version=2')->execute();
     $adminHash = hash_password_local('Changed-admin-password');
     db()->prepare('UPDATE users SET password_hash=?, must_change_password=1 WHERE username=?')->execute([$adminHash, 'admin']);
+    db()->prepare('DELETE FROM schema_migrations WHERE version=2')->execute();
     init_db();
     $admin = db()->query("SELECT password_hash, must_change_password FROM users WHERE username='admin'")->fetch();
-    check('authentication migration restores the default admin login without forcing a change', verify_password_local('admin123', (string)$admin['password_hash']) && (int)$admin['must_change_password'] === 0);
-    db()->prepare('UPDATE users SET password_hash=? WHERE username=?')->execute([$adminHash, 'admin']);
+    check('authentication migration preserves the existing admin password', verify_password_local('Changed-admin-password', (string)$admin['password_hash']) && (int)$admin['must_change_password'] === 1);
+
+    db()->prepare('UPDATE users SET password_hash=?, must_change_password=0 WHERE username=?')->execute([hash_password_local('admin123'), 'admin']);
+    db()->prepare('DELETE FROM schema_migrations WHERE version=3')->execute();
     init_db();
-    $savedAdminHash = db()->query("SELECT password_hash FROM users WHERE username='admin'")->fetchColumn();
-    check('default admin reset runs only once', verify_password_local('Changed-admin-password', (string)$savedAdminHash));
+    $admin = db()->query("SELECT password_hash, must_change_password FROM users WHERE username='admin'")->fetch();
+    check('legacy default admin password is invalidated', !verify_password_local('admin123', (string)$admin['password_hash']) && (int)$admin['must_change_password'] === 1);
+    $rotatedAdminHash = (string)$admin['password_hash'];
+    init_db();
+    check('default admin password rotation runs only once', (string)db()->query("SELECT password_hash FROM users WHERE username='admin'")->fetchColumn() === $rotatedAdminHash);
+    check('new installations do not seed a public default password', !verify_password_local('admin123', (string)$rotatedAdminHash));
 
     // Reset helpers.
     check('temporary password is long enough', strlen(generate_temp_password()) >= 10);

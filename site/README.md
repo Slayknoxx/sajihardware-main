@@ -40,9 +40,12 @@ php -c .\php-runtime.ini -S 127.0.0.1:8000 -t site site\router.php
 
 Open <http://127.0.0.1:8000>. The site starts in `demo` payment mode, so the
 checkout completes instantly and shows a licence key — perfect for checking the
-whole flow. Demo checkout is always allowed on localhost; on a live domain it is
-blocked unless you set `ALLOW_DEMO=true`. The admin dashboard is at
-<http://127.0.0.1:8000/admin.php?token=change-me-before-launch>.
+whole flow. Demo checkout is allowed only through PHP's built-in development
+server for loopback clients; on other servers it is blocked unless you set
+`ALLOW_DEMO=true`. To enable the local admin
+dashboard, create `site/.env` and set `ADMIN_TOKEN` and `SITE_SECRET` to separate
+random values of at least 32 characters, then sign in at
+<http://127.0.0.1:8000/admin.php> using the token.
 
 ## 2. Put it on its own domain
 
@@ -62,8 +65,8 @@ VPS or the existing POS server will do. PHP 8.1+ with `pdo_sqlite`, `curl` and
    ```
    SITE_URL=https://dukanipos.co.ke
    SITE_DOMAIN=dukanipos.co.ke
-   ADMIN_TOKEN=<long random token>
-   SITE_SECRET=<long random secret>
+   ADMIN_TOKEN=<random token, at least 32 characters>
+   SITE_SECRET=<separate random secret, at least 32 characters>
    PAYMENT_MODE=paystack
    PAYSTACK_SECRET_KEY=sk_live_...
    ```
@@ -170,7 +173,9 @@ until you approve or reject it. Approval updates the star summary immediately.
 
 ## 5. Admin
 
-`https://<domain>/admin.php?token=<ADMIN_TOKEN>`
+Open `https://<domain>/admin.php` and enter the `ADMIN_TOKEN` in the sign-in
+form. Do not put the token in a URL, where it could be recorded in browser
+history, server logs, or referrer headers.
 
 - Paid revenue, paid orders, pending orders and the review queue.
 - **Mark paid** confirms a manual M-Pesa payment and issues the licence.
@@ -257,7 +262,9 @@ Manual flow to check after any change:
   Changing `SITE_SECRET` later invalidates links that were already emailed.
 - Review and checkout endpoints are rate-limited per IP.
 - Admin token comparison is constant-time and the session id is regenerated on
-  login.
+  login. The dashboard refuses the documented default and tokens shorter than
+  32 characters; token authentication is POST-only.
 
-Before launch, change `ADMIN_TOKEN` and `SITE_SECRET`, switch off `demo`, enable
-HTTPS and confirm the database is not web-readable.
+Before launch, configure independent random `ADMIN_TOKEN` and `SITE_SECRET`
+values of at least 32 characters, switch off `demo`, enable HTTPS and confirm
+the database is not web-readable.

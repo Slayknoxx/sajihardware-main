@@ -43,16 +43,18 @@ Dukani POS is a local web-based point-of-sale system for shops. It uses PHP, HTM
 - KCB Buni STK Push payment folder with MySQL payment records, callback signature validation, and pending-payment states.
 
 
-## Default Login
+## First Admin Login
 
 ```text
 Username: admin
-Password: admin123
 ```
 
-The app does not force a password change at login.
-On the first app request after this update, a one-time migration resets the
-existing `admin` account to these credentials and clears its login lockout.
+The app does not include a public default admin password. After startup, run
+`php -c .\php-runtime.ini tools\reset_password.php --user=admin` on the machine
+that stores the database. It generates and prints a strong temporary password
+once. Existing installations with the old `admin123` password are automatically
+invalidated; initialize a new password with the same command. Portable builds
+include this reset utility.
 
 ## Run Locally
 

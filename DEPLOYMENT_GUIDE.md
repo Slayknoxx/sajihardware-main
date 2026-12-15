@@ -152,14 +152,18 @@ This is the safest way to serve the app because [router.php](router.php) handles
 - the API routes
 - callback routes
 
-### Step 5: Log in
+### Step 5: Initialize the admin password
 
-Default admin user:
+The app does not ship with a usable default admin password. After the first
+startup, initialize the account from the machine that stores the database:
 
-- Username: admin
-- Password: admin123
+```powershell
+php -c .\php-runtime.ini tools\reset_password.php --user=admin
+```
 
-This account signs in directly without a forced password-change step.
+The command generates a strong temporary password and prints it once. Sign in
+as `admin` with that password, then keep it private and rotate it to your own
+password.
 
 ### Step 6: Offline use
 
@@ -475,7 +479,7 @@ If the system is offline, cash sales and stock operations still work, but M-Pesa
 
 Before deployment:
 
-- Change the default admin password
+- Initialize the admin password with `tools/reset_password.php`; never use a public default
 - Use HTTPS
 - Restrict file permissions
 - Keep the database file outside public access if possible
@@ -494,7 +498,7 @@ Before deployment:
 2. Place the project under htdocs
 3. Start Apache
 4. Run the PHP router on localhost:8000
-5. Log in with admin/admin123
+5. Initialize the admin password with `tools/reset_password.php`, then log in
 6. Use the app normally
 
 ### Online server

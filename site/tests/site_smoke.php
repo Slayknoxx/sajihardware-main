@@ -12,8 +12,8 @@ $temp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'dukani-site-smoke-' . bin2he
 mkdir($temp, 0775, true);
 putenv('SITE_DATA_PATH=' . $temp);
 putenv('PAYMENT_MODE=demo');
-putenv('SITE_SECRET=test-secret');
-putenv('ADMIN_TOKEN=test-admin');
+putenv('SITE_SECRET=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef');
+putenv('ADMIN_TOKEN=abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789');
 putenv('SITE_URL=https://example.test');
 
 require_once __DIR__ . '/../lib.php';
@@ -50,6 +50,15 @@ $plan = plan_by_id('business');
 check('business plan exists', $plan !== null);
 check('business price is KES 39,500', $plan && (int)$plan['kes'] === 3950000);
 check('unknown plan returns null', plan_by_id('nope') === null);
+check('default site signing secret is rejected', !site_secret_is_configured('dev-secret-change-me'));
+check('short site signing secret is rejected', !site_secret_is_configured('short-secret'));
+check('long site signing secret is accepted', site_secret_is_configured(str_repeat('s', 32)));
+check('default admin token is rejected', !site_admin_token_is_configured('change-me-before-launch'));
+check('short admin token is rejected', !site_admin_token_is_configured('short-token'));
+check('long admin token is accepted', site_admin_token_is_configured(str_repeat('t', 32)));
+
+check('remote client cannot claim localhost through Host header', !site_request_is_local('localhost:8000', '198.51.100.10'));
+check('loopback localhost is recognized', site_request_is_local('localhost:8000', '127.0.0.1'));
 
 // --- Validation --------------------------------------------------------------
 expect_throw('rejects unknown plan', fn() => order_create(['plan' => 'nope', 'name' => 'Test Buyer', 'email' => 'buyer@example.com', 'phone' => '0712345678']));
