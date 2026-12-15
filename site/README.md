@@ -203,13 +203,13 @@ immediately.
 
 The site issues licence keys like `DKP-BIZ-XXXX-XXXX-XXXX` and stores them
 against the order, but the current POS build (1.3.x) does **not** enforce them:
-licensing was removed from the app in 1.3.0 (see `BACKLOG.md`). In practice the
-key is a record of purchase, not a lock.
+licensing was removed from the app in 1.3.0. In practice the key is a record of
+purchase, not a lock.
 
 Before you rely on keys to stop unpaid use, restore licensing in the Windows app
-(the backlog item "Restore licensing and activation") and make it validate keys
-issued here. If you want offline validation, the clean approach is to sign each
-key payload with an Ed25519 key in the site and embed the public key in the app.
+and make it validate keys issued here. If you want offline validation, the clean
+approach is to sign each key payload with an Ed25519 key in the site and embed
+the public key in the app.
 Ask for that as a follow-up before launch if enforcement matters.
 
 ## 9. Customising

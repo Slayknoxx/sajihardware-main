@@ -24,6 +24,9 @@ debug_credentials.php
 Thumbs.db
 Desktop.ini
 
+# Personal notes kept out of the repo (PHASES.MD is the tracked record)
+BACKLOG.md
+
 # Test artifacts and build output
 dist/
 packaging/build/

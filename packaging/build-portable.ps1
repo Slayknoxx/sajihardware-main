@@ -29,7 +29,7 @@ if (Test-Path $stage) {
 }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
-$exclude = @('.git', '.opencode', 'dist', 'tests', 'tools', 'packaging', 'data', 'kcb-buni-app', 'site', 'node_modules', '.env', '.env.example', 'php.ini', 'BACKLOG.md')
+$exclude = @('.git', '.opencode', 'dist', 'tests', 'tools', 'packaging', 'data', 'kcb-buni-app', 'site', 'node_modules', '.env', '.env.example', 'php.ini', 'PHASES.MD')
 Get-ChildItem -Force $root | Where-Object { $exclude -notcontains $_.Name } | ForEach-Object {
     Copy-Item -Path $_.FullName -Destination $stage -Recurse -Force
 }

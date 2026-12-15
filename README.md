@@ -45,8 +45,8 @@ Dukani POS is a local web-based point-of-sale system for shops. It uses PHP, HTM
 ## Phase 1 — Completed
 
 Phase 1 delivered the core security and backup work. White-label branding, the
-setup wizard, and CSV import followed in Phase 2 (below). See `BACKLOG.md` for
-everything still open.
+setup wizard, and CSV import followed in Phase 2 (below). See `PHASES.MD` for
+the full phase-by-phase record.
 
 ### Security
 
@@ -105,7 +105,7 @@ everything still open.
   the built-in server on PHP 8.5), disables OPcache, and uses the `DUKANIPOSID`
   session cookie.
 - Packages exclude `tools/`, `tests/`, `data/`, `.env`, `.opencode`, signing
-  keys, and `BACKLOG.md`.
+  keys, and `PHASES.MD`.
 
 ### Phase 1 Test Suites
 
@@ -258,7 +258,7 @@ credential reset.
   without it see **Restricted** tiles instead of numbers.
 - Gross profit is estimated from each product's current `buying_price` and is
   labelled accordingly. Accurate historical profit needs the deferred
-  `sale_items.cost_price` snapshot (see `BACKLOG.md`, G1).
+  `sale_items.cost_price` snapshot (see `PHASES.MD`, Phase 6).
 - Inventory value is a snapshot at current prices, not period movement, and the
   page says so.
 - Empty periods render explicit empty states rather than blank panels or zeros
@@ -674,7 +674,7 @@ dukani_hardware_pos_web/
     launcher/
       DukaniPosLauncher.cs   dukani-pos.exe source (starts server, opens browser)
   .env.example             Environment template (no secrets)
-  BACKLOG.md               Deferred work and completed-work reference
+  PHASES.MD                Phase-by-phase completed-work reference
   data/
     dukani_pos.sqlite3       Local secure database file created on first run
     backups/               Manual and Python backups
