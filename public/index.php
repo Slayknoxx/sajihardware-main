@@ -30,7 +30,6 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
 
 <section id="app" class="app hidden">
     <aside class="sidebar" id="sidebar" aria-label="Main navigation">
-        <img id="brandLogo" src="<?= htmlspecialchars($company['logo'], ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($company['name'], ENT_QUOTES, 'UTF-8') ?>" class="brand-logo">
         <button id="sidebarToggle" class="sidebar-toggle" type="button" aria-label="Collapse menu" aria-expanded="true" title="Collapse menu">
             <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
             <span class="menu-label">Menu</span>

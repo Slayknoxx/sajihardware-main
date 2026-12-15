@@ -146,9 +146,7 @@ function applyBranding(){
   const c = state.company;
   if (!c) return;
   qs('#loginLogo')?.setAttribute('src', c.logo);
-  qs('#brandLogo')?.setAttribute('src', c.logo);
   qs('#loginLogo')?.setAttribute('alt', c.name || '');
-  qs('#brandLogo')?.setAttribute('alt', c.name || '');
   document.title = c.name || 'Dukani POS';
   const subtitle = qs('#companySubtitle');
   if (subtitle) subtitle.textContent = [c.name, c.email, c.location].filter(Boolean).join(' · ');

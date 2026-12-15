@@ -47,6 +47,8 @@
 .import-action-skip,.import-action-error{color:#9b1c31;font-weight:700}
 
 /* Collapsible navigation sidebar */
+.sidebar{padding-top:18px}
+.sidebar-toggle{margin:0}
 .sidebar-toggle{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border-radius:8px;background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);color:#dce8ea;font-weight:700}
 .sidebar-toggle:hover{background:rgba(255,255,255,.16)}
 .sidebar-toggle .menu-icon{width:20px;height:20px;flex:none}
@@ -87,7 +89,7 @@
 	.app.sidebar-collapsed .nav-label{display:none}
 }
 @media (max-width:620px){
-	.sidebar-toggle{display:none}
+	.sidebar-toggle{display:flex}
 	#nav{padding-left:0;border-left:0;margin-left:0}
 	nav button{flex-direction:column;gap:6px}
 	.nav-label{white-space:normal;text-align:center;line-height:1.15}
