@@ -20,7 +20,7 @@ $pricingNote = $staticExport
     : ($mode === 'demo' ? 'Preview mode: checkout is simulated until a payment gateway is connected.' : 'Secure checkout · M-Pesa, Visa & Mastercard');
 
 $faqs = [
-    ['Do I need the internet to use it?', 'No. Every sale, product and report lives in a local SQLite database on your shop computer, so checkout keeps working through any outage. Internet is only needed for optional services like KRA eTIMS submission, M-Pesa STK Push and card payments.'],
+    ['Do I need the internet to use it?', 'No. Every sale, product and report lives in a local SQLite database on your shop computer, so checkout keeps working through any outage. Internet is only needed for optional services like KRA eTIMS submission and card payments.'],
     ['What computer do I need?', 'Any Windows 10 or 11 PC or laptop with 4 GB RAM and 2 GB free disk space. A USB barcode scanner and a 58 mm or 80 mm thermal receipt printer are optional but recommended. No server, no monthly hosting and no technical setup.'],
     ['Is this a subscription?', 'No. You buy a one-off licence and own it. The price includes a set period of free updates (6, 12 or 24 months depending on the plan). After that you can keep using your version forever, or renew updates and support at a discount.'],
     ['Can it handle KRA eTIMS?', 'Yes. The POS supports VSCU/eTIMS device registration, signed receipts and submissions, and keeps an eTIMS compliance view in analytics. Our team configures it with your KRA PIN as an add-on because every taxpayer device has its own credentials.'],

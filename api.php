@@ -627,7 +627,7 @@ try {
         $d = input_json();
         $quotationId = (int)($d['id'] ?? 0);
         $paymentMethod = trim((string)($d['payment_method'] ?? 'Cash')) ?: 'Cash';
-        if (!in_array($paymentMethod, PAYMENT_METHODS, true) || $paymentMethod === 'M-Pesa') {
+        if (!in_array($paymentMethod, PAYMENT_METHODS, true)) {
             json_response(['error' => 'Choose a supported payment method for the conversion'], 400);
         }
         $amountPaid = money_to_minor($d['amount_paid'] ?? 0);
@@ -1029,10 +1029,6 @@ try {
         if ($paymentMethod === 'Credit' && $customerId === null) {
             json_response(['error' => 'Credit sales require a saved customer'], 400);
         }
-        $mpesaPhone = $paymentMethod === 'M-Pesa' ? normalize_phone((string)($d['mpesa_phone'] ?? '')) : '';
-        if ($paymentMethod === 'M-Pesa' && !preg_match('/^254\d{9,10}$/', $mpesaPhone)) {
-            json_response(['error' => 'Enter a valid 254-format mobile number.'], 400);
-        }
         $amountPaidInput = money_to_minor($d['amount_paid'] ?? 0);
         $requestHash = hash('sha256', json_encode([
             'cart' => $cart,
@@ -1041,7 +1037,6 @@ try {
             'amount_paid' => $amountPaidInput,
             'customer_name' => $customerName,
             'customer_id' => $customerId,
-            'mpesa_phone' => $mpesaPhone,
         ], JSON_THROW_ON_ERROR));
         $pdo = db();
         db_begin_immediate();
@@ -1065,8 +1060,6 @@ try {
                     $currentStatus = $saleStatus->fetchColumn();
                     if ($currentStatus === 'COMPLETED') {
                         $response['payment_status'] = 'PAID';
-                    } elseif ($currentStatus === 'PAYMENT_FAILED') {
-                        $response['payment_status'] = 'PAYMENT_FAILED';
                     } elseif ($currentStatus === 'VOID') {
                         $response['payment_status'] = 'VOID';
                     }
@@ -1155,8 +1148,6 @@ try {
             }
 
             $receipt = receipt_no();
-            $paymentReference = $paymentMethod === 'M-Pesa' ? payment_reference() : $receipt;
-            $saleStatus = $paymentMethod === 'M-Pesa' ? 'PENDING_PAYMENT' : 'COMPLETED';
 
             require_once __DIR__ . '/api/VsculEtims.php';
             $vscu = new VsculEtims(KRA_PIN, VSCU_SERIAL, VSCU_VERIFICATION_KEY, VSCU_DEVICE_ID, ETIMS_SANDBOX);
@@ -1170,8 +1161,8 @@ try {
                 'tax' => money_minor_to_major($taxCents),
             ]);
 
-            $pdo->prepare('INSERT INTO sales(receipt_no, customer_id, customer_name, payment_method, subtotal, tax, discount, total, amount_paid, change_due, status, cashier_name, mpesa_phone, payment_reference, created_by, mpesa_status, paid_at, vat_amount, vat_rate, etims_status, etims_unique_id, etims_transaction_id, kra_pin, invoice_type, etims_qr_code, branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-                ->execute([$receipt, $customerId, $customerName, $paymentMethod, $subtotalCents, $taxCents, $discountCents, $totalCents, $amountPaidCents, $changeCents, $saleStatus, $user['full_name'] ?: $user['username'], $mpesaPhone, $paymentReference, $user['id'], $paymentMethod === 'M-Pesa' ? 'PENDING' : 'NOT_SENT', $paymentMethod === 'M-Pesa' ? null : date('Y-m-d H:i:s'), $taxCents, $effectiveVatRate, $etimsStatus, $etimsUniqueId, $etimsTransactionId, KRA_PIN, 'NORMAL', $qrCodeData, $branchId]);
+            $pdo->prepare('INSERT INTO sales(receipt_no, customer_id, customer_name, payment_method, subtotal, tax, discount, total, amount_paid, change_due, status, cashier_name, created_by, paid_at, vat_amount, vat_rate, etims_status, etims_unique_id, etims_transaction_id, kra_pin, invoice_type, etims_qr_code, branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                ->execute([$receipt, $customerId, $customerName, $paymentMethod, $subtotalCents, $taxCents, $discountCents, $totalCents, $amountPaidCents, $changeCents, 'COMPLETED', $user['full_name'] ?: $user['username'], $user['id'], date('Y-m-d H:i:s'), $taxCents, $effectiveVatRate, $etimsStatus, $etimsUniqueId, $etimsTransactionId, KRA_PIN, 'NORMAL', $qrCodeData, $branchId]);
             $saleId = (int)$pdo->lastInsertId();
             if ($creditCents > 0 && $customer !== null) {
                 $pdo->prepare('UPDATE customers SET balance = balance + ? WHERE id = ?')
@@ -1188,13 +1179,10 @@ try {
             $pdo->prepare('INSERT INTO sync_queue(entity, entity_id, action) VALUES(?,?,?)')->execute(['sale', $saleId, 'UPLOAD']);
             $response = [
                 'ok' => true,
-                'payment_status' => $paymentMethod === 'M-Pesa' ? 'PENDING_PAYMENT' : 'PAID',
+                'payment_status' => 'PAID',
                 'sale_id' => $saleId,
                 'receipt_no' => $receipt,
-                'payment_reference' => $paymentReference,
                 'amount' => $totalCents,
-                'phone' => $mpesaPhone,
-                'poll_seconds' => 90,
             ];
             $pdo->prepare('INSERT INTO checkout_requests(user_id, idempotency_key, request_hash, response_json) VALUES(?,?,?,?)')
                 ->execute([(int)$user['id'], $idempotencyKey, $requestHash, json_encode($response, JSON_THROW_ON_ERROR)]);
@@ -1217,7 +1205,7 @@ try {
         }
         db_begin_immediate();
         try {
-            $saleStmt = db()->prepare('SELECT receipt_no, status, mpesa_status FROM sales WHERE id=?');
+            $saleStmt = db()->prepare('SELECT receipt_no, status FROM sales WHERE id=?');
             $saleStmt->execute([$saleId]);
             $sale = $saleStmt->fetch();
             if (!$sale) {
@@ -1227,10 +1215,6 @@ try {
             if ($sale['status'] !== 'COMPLETED') {
                 db_rollback();
                 json_response(['error' => 'Only completed sales can be voided'], 409);
-            }
-            if ($sale['mpesa_status'] !== 'NOT_SENT' && $sale['mpesa_status'] !== 'PAID') {
-                db_rollback();
-                json_response(['error' => 'A pending or failed M-Pesa sale cannot be voided here'], 409);
             }
             $items = db()->prepare('SELECT product_id, quantity FROM sale_items WHERE sale_id=?');
             $items->execute([$saleId]);
@@ -1267,9 +1251,6 @@ try {
         }
         $items = [];
         if ($sale) {
-            if ($sale['payment_method'] === 'M-Pesa' && $sale['status'] !== 'COMPLETED') {
-                json_response(['error' => 'Receipt is available only after the M-Pesa payment is confirmed successful.'], 409);
-            }
             $i = db()->prepare('SELECT * FROM sale_items WHERE sale_id = ?');
             $i->execute([$id]);
             $items = $i->fetchAll();

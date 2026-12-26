@@ -79,10 +79,6 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
                             <?php endforeach; ?>
                         </select>
                         <p id="creditHint" class="muted hidden">Amount paid below the total records the remainder as credit on the customer account.</p>
-                        <div class="mpesa-input-wrap hidden" id="mpesaPhoneWrap" style="display:flex; align-items:center; gap:8px; margin-top:8px;">
-                            <span style="font-weight:700; color:#0f172a;">254</span>
-                            <input id="mpesaPhone" style="flex:1;" placeholder="712345678" inputmode="numeric" maxlength="9">
-                        </div>
                         <input id="discount" type="number" min="0" step="0.01" placeholder="Discount">
                         <input id="amountPaid" type="number" min="0" step="0.01" placeholder="Amount paid">
                     </div>
@@ -503,14 +499,6 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
 </section>
 
 <div id="toast"></div>
-<div id="paymentLoadingModal" class="hidden payment-loading-backdrop" aria-live="polite">
-    <div class="payment-loading-panel">
-        <div class="spinner"></div>
-        <h3>Processing M-Pesa payment</h3>
-        <p id="paymentLoadingText">Waiting for the customer to complete the transaction...</p>
-        <button id="cancelPaymentBtn" class="secondary" type="button">Cancel</button>
-    </div>
-</div>
 <div id="setupWizard" class="hidden payment-loading-backdrop" aria-live="polite">
     <form id="setupWizardForm" class="setup-panel stack">
         <h2>Set up your shop</h2>

@@ -6,10 +6,10 @@
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteRule ^(\.git|\.env|data|tools|scripts|tests|packaging|dist|lib)(/|$) - [F,L]
+    RewriteRule ^(\.git|\.env|data|tools|scripts|tests|packaging|dist|lib|api)(/|$) - [F,L]
 </IfModule>
 
-<FilesMatch "(^\.env|^config\.php$|^lib\.php$|^kcb_client\.php$|^php\.ini$|^php-runtime\.ini$|^router\.php$|^run-pos\.bat$|\.sqlite3$|\.log$)">
+<FilesMatch "(^\.env|^config\.php$|^lib\.php$|^php\.ini$|^php-runtime\.ini$|^router\.php$|^run-pos\.bat$|\.sqlite3$|\.log$)">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>

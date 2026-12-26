@@ -16,7 +16,7 @@ function business_data_reset(array $user): void
     db_begin_immediate();
     try {
         foreach ([
-            'payment_events', 'payments', 'checkout_requests', 'sync_queue',
+            'checkout_requests', 'sync_queue',
             'quotation_items', 'quotations', 'purchase_order_items', 'purchase_orders',
             'sale_items', 'sales', 'stock_movements', 'held_sales', 'returns',
             'cash_transactions', 'expenses', 'customer_payments', 'supplier_payments',

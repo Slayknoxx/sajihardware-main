@@ -15,9 +15,8 @@ the full phase-by-phase record.
   or deactivated accounts lose access. The session ID is regenerated on login to
   prevent fixation.
 - Path-traversal protection in `router.php`: encoded `..` and NUL paths are
-  rejected, static files are confined to `public/`, and only the browser-facing
-  API files (`callback.php`, `payment_status.php`, `stk_push.php`) are reachable
-  under `/api/`. This also applies to the PHP built-in server, where `.htaccess`
+  rejected, static files are confined to `public/`, and internal `api/` helpers
+  are not web-reachable. This also applies to the PHP built-in server, where `.htaccess`
   rules do not run.
 - Deny-all `.htaccess` files remain as defence in depth for Apache deployments.
 - Database exception details are no longer returned to clients; they are written
@@ -196,13 +195,12 @@ credential reset.
   month**, **Last month**, **This quarter**, **This year**, plus a custom date
   range.
 - Every figure uses confirmed money only (`sales.status = 'COMPLETED'`).
-  Pending and failed M-Pesa payments, voids, and discounts are reported as
-  separate exposure metrics and never inflate revenue.
+  Voids and discounts are reported as separate metrics and never inflate revenue.
 - Each KPI shows a comparison (vs the previous period, same period last month,
   or same period last year) or an explicit **No comparison** label when there is
   no base to compare against.
 - Report sections: sales summary, revenue trend (daily or monthly buckets) and
-  hourly sales for today, money in (cash/M-Pesa/open payments/discounts/voids/
+  hourly sales for today, money in (cash/M-Pesa/discounts/voids/
   VAT collected), top products by revenue and units, top cashiers, inventory,
   expenses by category (the Expenses form plus manual cash-movement expenses)
   using a fixed 21-line chart of accounts, category and brand sales mix,
@@ -398,16 +396,16 @@ API role gates (15 checks).
 
 - Checkout accepts **Cash, M-Pesa, Card, Bank, Mobile Money, Voucher, and
   Credit** (the shared `PAYMENT_METHODS` list in `config.php`). Cash keeps its
-  change logic, M-Pesa still runs the STK push flow, and the remaining methods
-  are recorded as fully paid direct payments.
+  change logic, and the remaining methods (including M-Pesa) are recorded as
+  fully paid direct payments.
 - **Credit** requires a saved customer and records any unpaid remainder on the
   customer's balance. The **People** page shows each customer's credit balance
   and a **Customer payments** form (ADMIN/MANAGER): a payment reduces the
   balance, is allocated oldest-first across the customer's unpaid credit sales
   (so each sale's paid amount tracks money actually received), and cash
   payments also log a cash income entry in the Cash Flow ledger.
-- Quotation conversion supports every method except M-Pesa, with the same
-  Cash/Credit amount rules.
+- Quotation conversion supports every payment method, with the same Cash/Credit
+  amount rules.
 - The checkout form has a **saved-customer picker** fed by a lightweight
   `customer_options` API (id, name, phone only). Picking a customer snapshots
   the name and links the sale; typing a name still works for walk-ins.
