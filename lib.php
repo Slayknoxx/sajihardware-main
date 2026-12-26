@@ -556,7 +556,7 @@ function money_json_format(mixed $value, ?string $key = null): mixed
         'revenue' => true, 'gross_subtotal' => true, 'gross_profit' => true,
         'avg_basket' => true, 'discounts' => true, 'vat' => true,
         'cash_revenue' => true, 'mpesa_revenue' => true, 'pending_amount' => true,
-        'failed_amount' => true, 'void_value' => true, 'at_cost' => true,
+        'void_value' => true, 'at_cost' => true,
         'at_retail' => true, 'potential_margin' => true, 'profit' => true,
         'cost_price' => true, 'unit_cost' => true, 'cash_expected' => true,
         'variance' => true, 'outstanding' => true, 'returns_amount' => true,
@@ -601,7 +601,6 @@ function run_schema_migrations(): void
         'quotations' => ['subtotal', 'tax', 'discount', 'total'],
         'quotation_items' => ['unit_price', 'total'],
         'purchase_orders' => ['total'],
-        'payments' => ['amount'],
     ];
 
     db_begin_immediate();
@@ -811,7 +810,6 @@ function init_db(): void
             amount_paid INTEGER NOT NULL DEFAULT 0,
             change_due INTEGER NOT NULL DEFAULT 0,
             status TEXT NOT NULL DEFAULT 'COMPLETED',
-            mpesa_status TEXT NOT NULL DEFAULT 'NOT_SENT',
             etims_status TEXT NOT NULL DEFAULT 'PENDING',
             created_by INTEGER NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -922,37 +920,6 @@ function init_db(): void
             details TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
-        CREATE TABLE IF NOT EXISTS payments (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            local_sale_id INTEGER NOT NULL DEFAULT 0,
-            receipt_no TEXT NOT NULL DEFAULT '',
-            payment_reference TEXT NOT NULL UNIQUE,
-            phone TEXT NOT NULL DEFAULT '',
-            amount INTEGER NOT NULL DEFAULT 0,
-            status TEXT NOT NULL DEFAULT 'PENDING',
-            checkout_request_id TEXT NOT NULL DEFAULT '',
-            merchant_request_id TEXT NOT NULL DEFAULT '',
-            stk_response_json TEXT NOT NULL DEFAULT '',
-            result_code TEXT NOT NULL DEFAULT '',
-            result_description TEXT NOT NULL DEFAULT '',
-            mpesa_receipt TEXT NOT NULL DEFAULT '',
-            callback_json TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            paid_at TEXT
-        );
-        CREATE TABLE IF NOT EXISTS payment_events (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            payment_id INTEGER,
-            payment_reference TEXT NOT NULL DEFAULT '',
-            provider_reference TEXT NOT NULL DEFAULT '',
-            event_type TEXT NOT NULL,
-            result_code TEXT NOT NULL DEFAULT '',
-            result_description TEXT NOT NULL DEFAULT '',
-            payload_json TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY(payment_id) REFERENCES payments(id)
-        );
         CREATE TABLE IF NOT EXISTS checkout_requests (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL,
@@ -1005,10 +972,6 @@ function init_db(): void
     ]);
     ensure_table_columns('sales', [
         'cashier_name' => 'TEXT NOT NULL DEFAULT ""',
-        'mpesa_phone' => 'TEXT NOT NULL DEFAULT ""',
-        'payment_reference' => 'TEXT NOT NULL DEFAULT ""',
-        'mpesa_request_id' => 'TEXT NOT NULL DEFAULT ""',
-        'mpesa_receipt_no' => 'TEXT NOT NULL DEFAULT ""',
         'paid_at' => 'TEXT',
         'vat_amount' => 'INTEGER NOT NULL DEFAULT 0',
         'vat_rate' => 'REAL NOT NULL DEFAULT 0.16',
@@ -1092,10 +1055,6 @@ function init_db(): void
         );
     ");
 
-    $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_payment_reference ON sales(payment_reference) WHERE payment_reference != ""');
-    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_sales_mpesa_request_id ON sales(mpesa_request_id)');
-    $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_payment_reference ON payments(payment_reference) WHERE payment_reference != ""');
-    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_payments_checkout_request_id ON payments(checkout_request_id)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_sales_created_at ON sales(created_at)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_sales_status_created_at ON sales(status, created_at)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_expenses_created_at ON expenses(created_at)');
@@ -1109,7 +1068,6 @@ function init_db(): void
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_customer_payments_created_at ON customer_payments(created_at)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_supplier_payments_supplier ON supplier_payments(supplier_id)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_supplier_payments_created_at ON supplier_payments(created_at)');
-    $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_events_provider_reference ON payment_events(provider_reference) WHERE provider_reference != ""');
     $pdo->exec('UPDATE products SET supplied_quantity = quantity + COALESCE((SELECT SUM(quantity) FROM sale_items WHERE sale_items.product_id = products.id), 0) WHERE supplied_quantity = 0');
 
     run_schema_migrations();
@@ -1230,34 +1188,6 @@ function json_response(array $data, int $status = 200): never
     header('Content-Type: application/json');
     echo json_encode(money_json_format($data), JSON_PRETTY_PRINT);
     exit;
-}
-
-function normalize_phone(string $phone): string
-{
-    $digits = preg_replace('/\D+/', '', $phone) ?? '';
-    $digits = ltrim($digits, '+');
-
-    if ($digits === '') {
-        throw new InvalidArgumentException('Enter a valid 254-format mobile number.');
-    }
-
-    if (str_starts_with($digits, '254')) {
-        $digits = substr($digits, 0, 12);
-    } elseif (str_starts_with($digits, '0')) {
-        $digits = '254' . substr($digits, 1);
-    } elseif (preg_match('/^\d{9}$/', $digits)) {
-        $digits = '254' . $digits;
-    }
-
-    if (!preg_match('/^254\d{9,10}$/', $digits)) {
-        throw new InvalidArgumentException('Enter a valid 254-format mobile number.');
-    }
-    return $digits;
-}
-
-function payment_reference(): string
-{
-    return 'PAY-' . date('YmdHis') . '-' . bin2hex(random_bytes(5));
 }
 
 function audit(string $actor, string $action, string $details = ''): void

@@ -81,14 +81,13 @@ function seed_sale(
 
     $stmt = $pdo->prepare(
         'INSERT INTO sales(receipt_no, customer_id, customer_name, payment_method, subtotal, tax, discount, total,
-            amount_paid, change_due, status, mpesa_status, etims_status, cashier_name, created_by, created_at,
+            amount_paid, change_due, status, etims_status, cashier_name, created_by, created_at,
             paid_at, vat_amount, vat_rate)
-         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
     );
     $stmt->execute([
         $receipt, $customerId, $customerName, $payment, $subtotal, $tax, $discount, $total,
         $payment === 'Cash' ? $total : 0, 0, $status,
-        $payment === 'M-Pesa' ? 'PENDING' : 'NOT_SENT',
         $etimsStatus, $cashier, 1, $createdAtUtc,
         $status === 'COMPLETED' ? $createdAtUtc : null, $tax, $vatRate,
     ]);
@@ -132,8 +131,6 @@ try {
     seed_sale('AN-003', $toUtc($today->format('Y-m-d') . ' 12:00:00'), 'COMPLETED', [[1, 2, 79000]], 'Cash', 'Test Cashier', 10000);
     // Today, named customer.
     seed_sale('AN-004', $toUtc($today->format('Y-m-d') . ' 13:00:00'), 'COMPLETED', [[3, 1, 32000]], 'Cash', 'Test Cashier', 0, $customerId, 'Acme Ltd');
-    // Today, unpaid M-Pesa — must never count as revenue.
-    seed_sale('AN-005', $toUtc($today->format('Y-m-d') . ' 14:00:00'), 'PENDING_PAYMENT', [[2, 1, 245000]], 'M-Pesa');
     // Today, voided sale.
     seed_sale('AN-006', $toUtc($today->format('Y-m-d') . ' 15:00:00'), 'VOID', [[4, 1, 26000]]);
     // Yesterday, local 23:30 — must not leak into today.
@@ -185,8 +182,7 @@ try {
     check('local 00:30 sale is included in today', (int)$report['sales']['revenue'] === 364000);
     check('yesterday 23:30 sale is excluded from today', (int)$report['sales']['revenue'] !== 443000);
     check('cash revenue matches completed cash sales', (int)$report['money']['cash']['revenue'] === 364000, (string)$report['money']['cash']['revenue']);
-    check('unpaid M-Pesa is not revenue', (int)$report['money']['mpesa']['revenue'] === 0, (string)$report['money']['mpesa']['revenue']);
-    check('pending M-Pesa is visible as exposure', (int)$report['money']['pending']['count'] === 1 && (int)$report['money']['pending']['amount'] === 245000);
+    check('M-Pesa revenue is reported separately', (int)$report['money']['mpesa']['revenue'] === 0, (string)$report['money']['mpesa']['revenue']);
     check('voids are reported separately', (int)$report['money']['voids']['count'] === 1 && (int)$report['money']['voids']['void_value'] === 26000);
     check('discounts are totalled', (int)$report['money']['discounts'] === 10000, (string)$report['money']['discounts']);
     check('average basket is revenue per completed sale', abs((float)$report['sales']['avg_basket'] - 91000.0) < 0.01, (string)$report['sales']['avg_basket']);

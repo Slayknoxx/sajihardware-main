@@ -69,9 +69,9 @@ define('COMPANY_LOCATION', 'Nairobi, Kenya');
 define('VAT_RATE', 0.16);
 
 /**
- * Checkout payment methods. Cash keeps its change logic, M-Pesa runs the STK
- * flow, Credit tracks an outstanding balance on the customer account, and the
- * remaining methods are recorded as fully paid direct payments.
+ * Checkout payment methods. Cash keeps its change logic, Credit tracks an
+ * outstanding balance on the customer account, and the remaining methods
+ * (including M-Pesa) are recorded as fully paid direct payments.
  */
 define('PAYMENT_METHODS', ['Cash', 'M-Pesa', 'Card', 'Bank', 'Mobile Money', 'Voucher', 'Credit']);
 

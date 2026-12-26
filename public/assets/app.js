@@ -1,44 +1,14 @@
 let csrfToken = '';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const api = (action, data, method = 'POST') => fetch(`../api.php?action=${action}`, {method, headers:{'Content-Type':'application/json', ...(csrfToken ? {'X-CSRF-Token':csrfToken} : {})}, body:data ? JSON.stringify(data) : undefined}).then(async r=>{const j=await r.json(); if(!r.ok){const error=new Error(j.error||'Request failed'); error.code=j.code; throw error;} return j});
-const paymentApi = (path, data, method = 'POST') => fetch(`../api/${path}`, {method, credentials:'same-origin', headers:{'Content-Type':'application/json', ...(csrfToken ? {'X-CSRF-Token':csrfToken} : {})}, body:data ? JSON.stringify(data) : undefined}).then(async r=>{const j=await r.json(); if(!r.ok) throw new Error(j.error||'Payment request failed'); return j});
 const state = {user:null, permissions:{}, pages:[], products:[], cart:[], page:'dashboard', company:null, setupCompleted:true, checkoutKey:null, checkoutPayload:null, auditPage:1, people:{customers:[],suppliers:[]}, cashEntries:[], staff:{employees:[],branches:[]}, customerOptions:[], returnSale:null, poLines:[]};
 const PAYMENT_METHODS = ['Cash', 'M-Pesa', 'Card', 'Bank', 'Mobile Money', 'Voucher', 'Credit'];
 const money = n => `KES ${Number(n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}`;
-const showPaymentLoading = (label='Waiting for M-Pesa confirmation...') => {
-  const modal = document.getElementById('paymentLoadingModal');
-  if (!modal) return;
-  modal.classList.remove('hidden');
-  const text = document.getElementById('paymentLoadingText');
-  if (text) text.textContent = label;
-};
-const hidePaymentLoading = () => {
-  const modal = document.getElementById('paymentLoadingModal');
-  if (!modal) return;
-  modal.classList.add('hidden');
-};
 const receiptDate = d => new Date(d).toLocaleString('en-KE',{dateStyle:'medium',timeStyle:'short'});
 const toast = msg => {const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2600)};
 const qs = s => document.querySelector(s);
 const qsa = s => [...document.querySelectorAll(s)];
 const formData = f => Object.fromEntries(new FormData(f).entries());
-const normalizeMpesaPhone = (value = '') => {
-  const digits = String(value || '').replace(/\D/g, '').replace(/^254/, '');
-  const rest = digits.slice(0, 9);
-  return '254' + rest;
-};
-const maskMpesaPhone = (value = '') => {
-  const digits = String(value || '').replace(/\D/g, '');
-  if (digits.length < 7) return '****';
-  return `${digits.slice(0, 3)}****${digits.slice(-3)}`;
-};
-const enforceMpesaInput = () => {
-  const input = qs('#mpesaPhone');
-  if (!input) return;
-  input.setAttribute('maxlength', '9');
-  input.setAttribute('inputmode', 'numeric');
-  input.value = String(input.value || '').replace(/\D/g, '').replace(/^254/, '').slice(0, 9);
-};
 let healthTimer = null;
 
 const pages = [
@@ -463,15 +433,6 @@ function addToCart(id){
 }
 function renderCart(){
   const paymentMethod = qs('#paymentMethod').value;
-  const phoneInput = qs('#mpesaPhone');
-  const phoneWrap = qs('#mpesaPhoneWrap');
-  if (phoneInput) phoneInput.classList.toggle('hidden', paymentMethod !== 'M-Pesa');
-  if (phoneWrap) phoneWrap.classList.toggle('hidden', paymentMethod !== 'M-Pesa');
-  if (paymentMethod !== 'M-Pesa') {
-    if (phoneInput) phoneInput.value = '';
-  }
-  enforceMpesaInput();
-
   const creditHint = qs('#creditHint');
   if (creditHint) creditHint.classList.toggle('hidden', paymentMethod !== 'Credit');
 
@@ -491,7 +452,6 @@ function resetCheckoutForm(){
   qs('#customerName').value = '';
   qs('#customerName').disabled = false;
   qs('#paymentMethod').value = '';
-  qs('#mpesaPhone').value = '';
   qs('#discount').value = '';
   qs('#amountPaid').value = '';
   renderCart();
@@ -506,15 +466,7 @@ async function checkout(){
   if (paymentMethod === 'Credit' && !customerId) {
     throw new Error('Credit sales require a saved customer.');
   }
-  let mpesaPhone = '';
-  if (paymentMethod === 'M-Pesa') {
-    mpesaPhone = normalizeMpesaPhone(qs('#mpesaPhone').value);
-    if (!/^254\d{9,10}$/.test(mpesaPhone)) {
-      throw new Error('Enter a valid 254-format mobile number.');
-    }
-    qs('#mpesaPhone').value = mpesaPhone.replace(/^254/, '');
-  }
-  const payload={cart:state.cart.map(item=>({id:item.id,qty:item.qty})), customer_id:customerId, customer_name:qs('#customerName').value, payment_method:paymentMethod, discount:+qs('#discount').value||0, amount_paid:+qs('#amountPaid').value||0, mpesa_phone: paymentMethod === 'M-Pesa' ? mpesaPhone : ''};
+  const payload={cart:state.cart.map(item=>({id:item.id,qty:item.qty})), customer_id:customerId, customer_name:qs('#customerName').value, payment_method:paymentMethod, discount:+qs('#discount').value||0, amount_paid:+qs('#amountPaid').value||0};
   const requestSignature = JSON.stringify(payload);
   if (!state.checkoutKey || state.checkoutPayload !== requestSignature) {
     state.checkoutKey = globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
@@ -522,51 +474,14 @@ async function checkout(){
   }
   payload.idempotency_key = state.checkoutKey;
   const r=await api('checkout', payload);
-  if (r.payment_status === 'PAYMENT_FAILED' || r.payment_status === 'VOID') {
+  if (r.payment_status === 'VOID') {
     state.checkoutKey = null;
     state.checkoutPayload = null;
-    toast(r.payment_status === 'VOID' ? 'This sale was voided.' : 'The previous M-Pesa payment failed. Retry checkout to create a new sale.');
+    toast('This sale was voided.');
     await loadSales();
     return;
   }
-  if (r.payment_status === 'PENDING_PAYMENT') {
-    const stk = await paymentApi('stk_push.php', {sale_id:r.sale_id, reference:r.payment_reference, amount:r.amount, phone:r.phone});
-    showPaymentLoading('Sending STK push to the customer phone...');
-    toast(`STK Push sent. Waiting for payment: ${r.receipt_no}`);
-    const paid = await waitForMpesaPayment(r.sale_id, r.payment_reference, stk.poll_seconds || r.poll_seconds || 90);
-    hidePaymentLoading();
-    if (!paid) {
-      if (paid === 'failed') {
-        state.checkoutKey = null;
-        state.checkoutPayload = null;
-      }
-      await loadSales();
-      return;
-    }
-  }
   resetCheckoutForm(); await loadSales(); toast(`Sale complete: ${r.receipt_no}`); await printReceipt(r.sale_id);
-}
-async function waitForMpesaPayment(saleId, reference, timeoutSeconds){
-  const started = Date.now();
-  while ((Date.now() - started) / 1000 < timeoutSeconds) {
-    await new Promise(resolve => setTimeout(resolve, 3000));
-    const r = await paymentApi(`payment_status.php?sale_id=${saleId}&reference=${encodeURIComponent(reference)}`, null, 'GET');
-    if (r.paid) {
-      hidePaymentLoading();
-      return true;
-    }
-    if (r.sale?.status === 'PAYMENT_FAILED') {
-      hidePaymentLoading();
-      toast(`M-Pesa failed: ${r.sale.mpesa_status}`);
-      await loadSales();
-      return 'failed';
-    }
-    showPaymentLoading(`Waiting for customer confirmation... ${Math.max(0, Math.ceil(timeoutSeconds - ((Date.now() - started) / 1000)))}s left`);
-  }
-  hidePaymentLoading();
-  toast('M-Pesa confirmation timed out. Retry checkout to check the same pending sale.');
-  await loadSales();
-  return false;
 }
 async function printReceipt(id){
   const r=await api(`receipt&id=${id}`, null, 'GET'), s=r.sale;
@@ -594,7 +509,7 @@ async function printReceipt(id){
       </table>
       <div class="receipt-divider"></div>
       <p>Subtotal: ${money(s.subtotal)}<br>Discount: ${money(s.discount)}<br>VAT: ${money(s.tax)}<br>Total: <b>${money(s.total)}</b></p>
-      <p>Payment: <b>${esc(s.payment_method)}</b>${s.payment_method === 'M-Pesa' ? `${s.mpesa_phone ? `<br>Mobile: ${esc(maskMpesaPhone(s.mpesa_phone))}` : ''}${s.mpesa_receipt_no ? `<br>M-Pesa Ref: ${esc(s.mpesa_receipt_no)}` : ''}<br>Status: ${esc(s.mpesa_status || 'PAID')}` : ''}${s.payment_method === 'Cash' ? `<br>Paid: ${money(s.amount_paid)}<br>Change: ${money(s.change_due)}` : `<br>Paid: ${money(s.amount_paid)}`}</p>
+      <p>Payment: <b>${esc(s.payment_method)}</b>${s.payment_method === 'Cash' ? `<br>Paid: ${money(s.amount_paid)}<br>Change: ${money(s.change_due)}` : `<br>Paid: ${money(s.amount_paid)}`}</p>
       <div class="receipt-divider"></div>
       ${qrUrl ? `<div style="text-align: center; margin: 10px 0;"><img src="${esc(qrUrl)}" style="max-width: 200px; height: auto;" alt="KRA QR Code"></div>` : ''}
       ${s.etims_unique_id ? `<p style="text-align: center; font-size: 10px;">ETIMS ID: ${esc(s.etims_unique_id)}</p>` : ''}
@@ -949,7 +864,7 @@ async function printQuotation(id){
 async function deleteQuotation(id, converted){ const message=converted ? 'Delete this converted quotation permanently? Its sale and sale receipt will be kept.' : 'Delete this quotation permanently?'; if(!window.confirm(message)) return; try{await api('delete_quotation',{id});await loadQuotations();toast('Quotation deleted')}catch(error){toast(error.message)} }
 async function acceptQuotation(id){ try{await api('accept_quotation',{id});await loadQuotations();toast('Quotation marked as accepted')}catch(error){toast(error.message)} }
 async function convertQuotation(id){
-  const methods = PAYMENT_METHODS.filter(method => method !== 'M-Pesa');
+  const methods = PAYMENT_METHODS;
   const paymentMethod=window.prompt(`Payment method (${methods.join(', ')})`,'Cash');
   if(!paymentMethod) return;
   const amountPaid=window.prompt('Amount paid', '0');
@@ -1332,7 +1247,6 @@ function renderAnalytics(d){
     <div class="analytics-kpis">
       ${analyticsCard('Cash', money(money_.cash.revenue), {sub: `${Number(money_.cash.count)} sale${Number(money_.cash.count) === 1 ? '' : 's'}`})}
       ${analyticsCard('M-Pesa', money(money_.mpesa.revenue), {sub: `${Number(money_.mpesa.count)} sale${Number(money_.mpesa.count) === 1 ? '' : 's'}`})}
-      ${analyticsCard('Open M-Pesa', money(Number(money_.pending.amount) + Number(money_.failed.amount)), {sub: `${Number(money_.pending.count)} pending · ${Number(money_.failed.count)} failed`})}
       ${analyticsCard('Discounts given', money(money_.discounts), {sub: money_.discount_pct === null ? 'No sales in period' : `${Number(money_.discount_pct).toFixed(1)}% of gross`})}
       ${analyticsCard('Voids', money(money_.voids.void_value), {sub: `${Number(money_.voids.count)} voided sale${Number(money_.voids.count) === 1 ? '' : 's'}`})}
       ${analyticsCard('Returns refunded', money(d.returns.amount), {sub: `${Number(d.returns.count)} return${Number(d.returns.count) === 1 ? '' : 's'} · ${Number(d.returns.units)} unit(s) in period`})}
@@ -1925,7 +1839,6 @@ qs('#autoBackupToggle').onchange=async e=>{
   }catch(error){ e.target.checked = !e.target.checked; toast(error.message); }
 };
 qs('#logoutBtn').onclick=async()=>{await api('logout'); location.reload()};
-qs('#cancelPaymentBtn').onclick=()=>{hidePaymentLoading(); toast('M-Pesa payment canceled. You can retry from the same sale.');};
 qs('#paymentMethod').onchange = renderCart;
 qs('#customerSelect').onchange = () => {
   const select = qs('#customerSelect');
@@ -2008,10 +1921,6 @@ qs('#adminCustomerEditForm').onsubmit = async event => {
   event.preventDefault();
   await adminSaveCustomer(event.target);
 };
-qs('#mpesaPhone').addEventListener('input', () => {
-  const current = qs('#mpesaPhone');
-  current.value = String(current.value || '').replace(/\D/g, '').replace(/^254/, '').slice(0, 9);
-});
 qs('#productSearch').oninput=renderProducts; qs('#discount').oninput=renderCart; qs('#amountPaid').oninput=renderCart;
 qs('#clearCart').onclick=()=>{state.cart=[];renderCart()}; qs('#checkoutBtn').onclick=()=>checkout().catch(e=>toast(e.message));
 qs('#holdSale').onclick=async()=>{await api('hold_sale',{cart:state.cart, customer_name:qs('#customerName').value}); state.cart=[]; renderCart(); toast('Sale held')};

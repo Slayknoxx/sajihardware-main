@@ -96,7 +96,8 @@ try {
         'http://127.0.0.1:8011/..%2ftools%2fkeys%2fprivate.key',
         'http://127.0.0.1:8011/%2e%2e%2fconfig.php',
         'http://127.0.0.1:8011/api/config.php',
-        'http://127.0.0.1:8011/api/bootstrap.php'
+        'http://127.0.0.1:8011/api/bootstrap.php',
+        'http://127.0.0.1:8011/api/VsculEtims.php'
     )
     foreach ($traversalPath in $traversalPaths) {
         $traversalHttpStatus = 0

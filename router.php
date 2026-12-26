@@ -15,12 +15,6 @@ if (str_contains($path, "\0") || preg_match('#(^|/)\.\.(/|$)#', $path)) {
     return true;
 }
 
-if (preg_match('#^/api/callback\.php(/.*)?$#', $path, $m)) {
-    $_SERVER['PATH_INFO'] = $m[1] ?? '';
-    require __DIR__ . '/api/callback.php';
-    return true;
-}
-
 if ($path === '/') {
     require __DIR__ . '/public/index.php';
     return true;
@@ -30,22 +24,10 @@ if ($path === '/api.php') {
     return true;
 }
 if (str_starts_with($path, '/api/')) {
-    $relative = substr($path, strlen('/api/'));
-    // Only the browser-facing payment endpoints are web-reachable. Internal
-    // files (config.php, bootstrap.php, schema.sql, ...) stay private.
-    $allowedApiFiles = ['callback.php', 'payment_status.php', 'stk_push.php'];
-    if (!in_array($relative, $allowedApiFiles, true)) {
-        http_response_code(404);
-        echo 'Not found';
-        return true;
-    }
-    $target = __DIR__ . '/api/' . $relative;
-    if (!is_file($target)) {
-        http_response_code(404);
-        echo 'Not found';
-        return true;
-    }
-    require $target;
+    // Files under api/ are internal helpers (eTIMS, migrations) and are never
+    // served directly over HTTP.
+    http_response_code(404);
+    echo 'Not found';
     return true;
 }
 

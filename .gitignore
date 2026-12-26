@@ -6,8 +6,6 @@
 # Local databases and backups
 data/*.sqlite*
 data/backups/*
-kcb-buni-app/data/*.sqlite*
-kcb-buni-app/data/backups/*
 
 # Local signing keys and runtime logs (never commit)
 tools/keys/

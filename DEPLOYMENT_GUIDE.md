@@ -5,7 +5,7 @@ This guide explains how to deploy the Dukani POS system in two modes:
 1. Online deployment for a hosted server or VPS
 2. Offline deployment for a single computer or local network
 
-The system is PHP-based and uses SQLite for local storage, so it can work well both offline and online. The KCB M-Pesa STK feature requires internet access, but the POS itself can still run offline for cash sales and local stock management.
+The system is PHP-based and uses SQLite for local storage, so it works well both offline and online for sales, stock management, M-Pesa recording, and reporting.
 
 ---
 
@@ -29,7 +29,6 @@ This project is designed for:
 - Extended payment methods: Cash, M-Pesa, Card, Bank, Mobile Money, Voucher, Credit
 - Role-based workspace: employees see sales, the product catalogue, quotations, and settings only
 - Collapsible sidebar that adapts to narrow windows
-- KCB STK push / M-Pesa integration
 - Local SQLite database
 
 Files important to deployment:
@@ -150,7 +149,7 @@ This is the safest way to serve the app because [router.php](router.php) handles
 
 - the web interface
 - the API routes
-- callback routes
+- static assets under `public/`
 
 ### Step 5: Initialize the admin password
 
@@ -173,9 +172,8 @@ For full offline operations:
 
 - keep Apache running on the machine
 - keep the database file in the project folder
-- do not depend on the KCB callback endpoint unless internet is available
 
-> Note: M-Pesa STK push will require internet connectivity and the KCB credentials to work. Cash sales and local stock management still work normally offline.
+> Note: Cash, M-Pesa, and other direct payment methods are recorded locally and need no internet connection. Optional KRA eTIMS submission requires internet access when enabled.
 
 ---
 
@@ -284,17 +282,12 @@ Open [.env](.env) and set values for:
 - COMPANY_LOCATION
 - KRA_PIN
 - ETIMS settings if needed
-- KCB credentials if M-Pesa is enabled
 
 Example:
 
 ```env
 ETIMS_ENABLED=false
 KRA_PIN=YOUR_KRA_PIN_HERE
-KCB_CONSUMER_KEY=YOUR_KEY
-KCB_CONSUMER_SECRET=YOUR_SECRET
-KCB_ORG_SHORT_CODE=174379
-KCB_CALLBACK_TOKEN=YOUR_CALLBACK_SECRET
 ```
 
 ### Step 7: Enable HTTPS
@@ -461,17 +454,12 @@ Copy-Item "C:\xampp\htdocs\dukani-pos\data\dukani_pos.sqlite3" "D:\Backups\dukan
 
 ---
 
-## 7. KCB / M-Pesa online requirements
+## 7. M-Pesa payments
 
-The KCB STK push feature works only when:
-
-- the server has internet access
-- PHP cURL is enabled
-- the correct KCB credentials are in [.env](.env) or config files
-- the callback URL is reachable publicly
-- the callback secret matches the configured value
-
-If the system is offline, cash sales and stock operations still work, but M-Pesa STK will not function until internet is available.
+M-Pesa is recorded as a direct payment method like Card or Bank. The cashier
+confirms the customer's payment and completes the sale, which is saved as fully
+paid in the local SQLite database. No external gateway, MySQL database, public
+callback URL, or additional credentials are required, and it works offline.
 
 ---
 
@@ -484,7 +472,6 @@ Before deployment:
 - Restrict file permissions
 - Keep the database file outside public access if possible
 - Add firewall rules
-- Use a strong callback secret
 - Keep backups encrypted if possible
 - Only expose necessary ports
 
@@ -521,6 +508,6 @@ For a shop that needs reliability:
 - use the XAMPP local install as the main offline working environment
 - keep an online VPS copy for remote access and staging
 - use regular SQLite backups
-- activate KCB M-Pesa only on the online environment with proper HTTPS and callback URL setup
+- configure optional eTIMS submission only on the online environment with proper HTTPS
 
 This gives you strong reliability and a smooth path from local to public deployment.

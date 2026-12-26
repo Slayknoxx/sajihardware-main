@@ -115,7 +115,7 @@ return [
                 'Purchase orders & supplier credit',
                 'Customer credit, payments & ageing',
                 'Advanced analytics & CSV exports',
-                'M-Pesa STK Push add-on ready',
+                'M-Pesa payment recording',
                 'Priority WhatsApp support',
             ],
         ],

@@ -318,26 +318,6 @@ function analytics_hourly(array $bounds, int $offsetSeconds): array
     return $points;
 }
 
-function analytics_open_payments(array $bounds): array
-{
-    $stmt = db()->prepare(
-        "SELECT status, COUNT(*) AS count, COALESCE(SUM(total),0) AS amount
-         FROM sales
-         WHERE status IN ('PENDING_PAYMENT','PAYMENT_FAILED') AND created_at BETWEEN ? AND ?
-         GROUP BY status"
-    );
-    $stmt->execute([$bounds['start'], $bounds['end']]);
-    $result = [
-        'pending' => ['count' => 0, 'amount' => 0],
-        'failed' => ['count' => 0, 'amount' => 0],
-    ];
-    foreach ($stmt->fetchAll() as $row) {
-        $key = $row['status'] === 'PAYMENT_FAILED' ? 'failed' : 'pending';
-        $result[$key] = ['count' => (int)$row['count'], 'amount' => (int)$row['amount']];
-    }
-    return $result;
-}
-
 function analytics_voids(array $bounds, int $limit = 5): array
 {
     $stmt = db()->prepare(
@@ -715,7 +695,6 @@ function analytics_report(array $user, array $input): array
         }
     }
 
-    $openPayments = analytics_open_payments($period['bounds']);
     $voids = analytics_voids($period['bounds']);
     $discountPct = (float)$sales['gross_subtotal'] > 0
         ? round((float)$sales['discounts'] / (float)$sales['gross_subtotal'] * 100, 1)
@@ -766,8 +745,6 @@ function analytics_report(array $user, array $input): array
         'money' => [
             'cash' => ['revenue' => (int)$sales['cash_revenue'], 'count' => (int)$sales['cash_count']],
             'mpesa' => ['revenue' => (int)$sales['mpesa_revenue'], 'count' => (int)$sales['mpesa_count']],
-            'pending' => $openPayments['pending'],
-            'failed' => $openPayments['failed'],
             'voids' => $voids,
             'discounts' => (int)$sales['discounts'],
             'discount_pct' => $discountPct,
