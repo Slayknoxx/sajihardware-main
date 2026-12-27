@@ -42,6 +42,13 @@ Dukani POS is a local web-based point-of-sale system for shops. It uses PHP, HTM
 - Atomic checkout transaction so stock and sale records are not partially saved.
 
 
+## Documentation
+
+- [USER_MANUAL.md](USER_MANUAL.md) — installation, setup, daily use, admin, backups, and the sales site.
+- [TERMS_AND_CONDITIONS.md](TERMS_AND_CONDITIONS.md) — commercial-use-only licence terms.
+- [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) — offline and online deployment.
+- [PHASES.MD](PHASES.MD) — phase-by-phase record of delivered work.
+
 ## First Admin Login
 
 ```text
