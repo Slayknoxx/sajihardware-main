@@ -2,6 +2,12 @@ Dukani POS
 
 Dukani POS is a local web-based point-of-sale system for shops. It uses PHP, HTML, CSS, JavaScript, SQLite, and a small optional Python backup helper. Each shop sets its own company name, logo and contact details in **Settings** after installation.
 
+> **License — Commercial Use Only:** Dukani POS is proprietary software licensed
+> strictly for commercial and business purposes under a paid commercial licence.
+> No open-source rights are granted; personal, non-commercial, resale, and
+> redistribution use are prohibited. See [LICENSE](LICENSE) and
+> [TERMS_AND_CONDITIONS.md](TERMS_AND_CONDITIONS.md).
+
 > **Selling it:** the one-page sales site (pricing, checkout and reviews) lives
 > in `site/`. See `site/README.md` to deploy it on its own domain and connect
 > Paystack, Flutterwave or manual M-Pesa. It is excluded from the POS installer.
@@ -42,10 +48,23 @@ Dukani POS is a local web-based point-of-sale system for shops. It uses PHP, HTM
 - Atomic checkout transaction so stock and sale records are not partially saved.
 
 
+## License
+
+Dukani POS is **proprietary commercial software — commercial use only**.
+
+- [LICENSE](LICENSE) — proprietary copyright and commercial-use-only notice.
+- [TERMS_AND_CONDITIONS.md](TERMS_AND_CONDITIONS.md) — full licence terms and conditions.
+
+No open-source licence is granted. Use is permitted only for commercial business
+purposes under a paid licence. Copying, reselling, sublicensing, redistributing,
+or non-commercial use is prohibited. For licensing enquiries, email
+kimtaihassan131@gmail.com.
+
 ## Documentation
 
 - [USER_MANUAL.md](USER_MANUAL.md) — installation, setup, daily use, admin, backups, and the sales site.
 - [TERMS_AND_CONDITIONS.md](TERMS_AND_CONDITIONS.md) — commercial-use-only licence terms.
+- [LICENSE](LICENSE) — proprietary licence notice.
 - [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) — offline and online deployment.
 - [PHASES.MD](PHASES.MD) — phase-by-phase record of delivered work.
 
