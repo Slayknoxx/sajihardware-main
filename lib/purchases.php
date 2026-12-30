@@ -356,7 +356,7 @@ function supplier_payment_record(array $user, array $input): array
     }
 
     $method = trim((string)($input['method'] ?? 'Cash')) ?: 'Cash';
-    if (!in_array($method, ['Cash', 'M-Pesa', 'Card', 'Bank', 'Mobile Money', 'Voucher'], true)) {
+    if (!in_array($method, PAYMENT_CHANNELS, true)) {
         throw new InvalidArgumentException('Choose a supported payment method.');
     }
 

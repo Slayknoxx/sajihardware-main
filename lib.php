@@ -366,6 +366,11 @@ function settings_seed(): void
         'logo_path' => LOGO_WEB_PATH,
         'setup_completed' => '0',
         'vat_rate' => (string)VAT_RATE,
+        'license_key' => '',
+        'license_revoked' => '0',
+        'license_last_checkin' => '',
+        'license_last_seen_at' => '',
+        'license_clock_tampered' => '0',
         'backup_auto_enabled' => '1',
         'backup_keep' => '30',
         'backup_last_at' => '',
@@ -381,6 +386,23 @@ function settings_seed(): void
         if (settings_get($key) === null) {
             settings_set($key, $value);
         }
+    }
+    if (settings_get('install_id') === null || settings_get('install_id') === '') {
+        settings_set('install_id', bin2hex(random_bytes(16)));
+    }
+    if (settings_get('trial_started_at') === null || settings_get('trial_started_at') === '') {
+        settings_set('trial_started_at', gmdate('c'));
+    }
+    // Databases created while licensing was removed (1.3.0) can still carry
+    // an old trial_started_at that would immediately lock the restored trial.
+    // Start a fresh trial once on upgrade when no license key is stored.
+    if (settings_get('license_restore_migrated') !== '1') {
+        if (trim((string)(settings_get('license_key', '') ?? '')) === '') {
+            settings_set('trial_started_at', gmdate('c'));
+        }
+        settings_set('license_last_seen_at', gmdate('c'));
+        settings_set('license_clock_tampered', '0');
+        settings_set('license_restore_migrated', '1');
     }
 }
 
@@ -565,6 +587,9 @@ function money_json_format(mixed $value, ?string $key = null): mixed
         'line_revenue' => true, 'costed_revenue' => true,
         'current' => true, '31_60' => true, '61_90' => true, 'over_90' => true,
         'supplier_balance' => true,
+        'taxable_sales' => true, 'output_vat' => true, 'input_vat' => true,
+        'vat_payable' => true, 'vat_credit' => true, 'purchases_total' => true,
+        'purchase_orders_total' => true, 'stock_purchase_expenses' => true,
     ];
     if ($key !== null && isset($moneyFields[$key]) && is_numeric($value)) {
         return money_minor_to_major($value);
@@ -651,30 +676,31 @@ function record_admin_password_migration_once(): void
     }
 }
 
-function rotate_default_admin_password_once(): void
+function restore_default_admin_password_once(): void
 {
-    $applied = (int)db()->query('SELECT COUNT(*) FROM schema_migrations WHERE version = 3')->fetchColumn();
+    $applied = (int)db()->query('SELECT COUNT(*) FROM schema_migrations WHERE version = 4')->fetchColumn();
     if ($applied > 0) {
         return;
     }
 
     db_begin_immediate();
     try {
-        $applied = (int)db()->query('SELECT COUNT(*) FROM schema_migrations WHERE version = 3')->fetchColumn();
+        $applied = (int)db()->query('SELECT COUNT(*) FROM schema_migrations WHERE version = 4')->fetchColumn();
         if ($applied > 0) {
             db_commit();
             return;
         }
 
-        $admin = db()->prepare('SELECT id, password_hash FROM users WHERE username = ?');
+        $admin = db()->prepare('SELECT id FROM users WHERE username = ?');
         $admin->execute(['admin']);
-        $admin = $admin->fetch();
-        if ($admin && verify_password_local('admin123', (string)$admin['password_hash'])) {
-            db()->prepare('UPDATE users SET password_hash = ?, must_change_password = 1, session_version = session_version + 1 WHERE id = ?')
-                ->execute([hash_password_local(bin2hex(random_bytes(32))), (int)$admin['id']]);
+        $adminId = $admin->fetchColumn();
+        if ($adminId !== false) {
+            db()->prepare("UPDATE users SET password_hash = ?, role = 'ADMIN', active = 1, must_change_password = 0, session_version = session_version + 1 WHERE id = ?")
+                ->execute([hash_password_local('admin123'), (int)$adminId]);
             db()->prepare('DELETE FROM login_attempts WHERE username = ?')->execute(['admin']);
         }
-        db()->prepare('INSERT INTO schema_migrations(version) VALUES(3)')->execute();
+        db()->exec('INSERT OR IGNORE INTO schema_migrations(version) VALUES(3)');
+        db()->prepare('INSERT INTO schema_migrations(version) VALUES(4)')->execute();
         db_commit();
     } catch (Throwable $e) {
         if (db_in_transaction()) {
@@ -1075,11 +1101,11 @@ function init_db(): void
 
     $adminExists = (int)$pdo->query('SELECT COUNT(*) FROM users WHERE username = "admin"')->fetchColumn();
     if ($adminExists === 0) {
-        $stmt = $pdo->prepare('INSERT INTO users(username, full_name, password_hash, role, branch, must_change_password) VALUES(?,?,?,?,?,1)');
-        $stmt->execute(['admin', 'System Administrator', hash_password_local(bin2hex(random_bytes(32))), 'ADMIN', 'Main']);
+        $stmt = $pdo->prepare('INSERT INTO users(username, full_name, password_hash, role, branch, must_change_password) VALUES(?,?,?,?,?,0)');
+        $stmt->execute(['admin', 'System Administrator', hash_password_local('admin123'), 'ADMIN', 'Main']);
     }
     record_admin_password_migration_once();
-    rotate_default_admin_password_once();
+    restore_default_admin_password_once();
     if ((int)$pdo->query('SELECT COUNT(*) FROM branches')->fetchColumn() === 0) {
         $pdo->prepare('INSERT INTO branches(name, location, phone) VALUES(?,?,?)')->execute(['Main', COMPANY_LOCATION, '']);
     }

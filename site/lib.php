@@ -109,8 +109,42 @@ function site_db(): PDO
             created_at INTEGER NOT NULL
         )
     SQL);
+    $pdo->exec(<<<'SQL'
+        CREATE TABLE IF NOT EXISTS license_keys (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            key_value     TEXT NOT NULL UNIQUE,
+            plan_id       TEXT NOT NULL,
+            plan_name     TEXT NOT NULL,
+            status        TEXT NOT NULL DEFAULT 'unused',
+            customer_name TEXT NOT NULL DEFAULT '',
+            business_name TEXT NOT NULL DEFAULT '',
+            email         TEXT NOT NULL DEFAULT '',
+            order_ref     TEXT NOT NULL DEFAULT '',
+            notes         TEXT NOT NULL DEFAULT '',
+            created_at    TEXT NOT NULL,
+            assigned_at   TEXT,
+            activated_at  TEXT,
+            revoked_at    TEXT,
+            updated_at    TEXT NOT NULL
+        )
+    SQL);
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_throttles_bucket ON throttles (bucket, created_at)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_orders_created ON orders (created_at)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_license_keys_status ON license_keys (status)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_license_keys_plan ON license_keys (plan_id)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_license_keys_created ON license_keys (created_at)');
+
+    // Bring keys issued on existing orders into the licence manager once.
+    $pdo->exec(<<<'SQL'
+        INSERT OR IGNORE INTO license_keys
+            (key_value, plan_id, plan_name, status, customer_name, business_name, email, order_ref, notes, created_at, assigned_at, updated_at)
+        SELECT license_key, plan_id, plan_name, 'issued', customer_name, business_name, email, reference, '',
+               COALESCE(paid_at, created_at), COALESCE(paid_at, created_at), COALESCE(paid_at, created_at)
+        FROM orders
+        WHERE license_key IS NOT NULL AND TRIM(license_key) <> ''
+    SQL);
+
+    license_keys_upgrade_unsigned($pdo);
 
     return $pdo;
 }
@@ -349,19 +383,393 @@ function order_find(string $reference): ?array
     return $row ?: null;
 }
 
+function license_random_key(string $code = 'LIC'): string
+{
+    $letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    $digits = '23456789';
+    $symbols = '!@#$%^&*+=?';
+    $all = $letters . $digits . $symbols;
+    $code = preg_replace('/[^A-Z0-9]/', '', strtoupper($code)) ?: 'LIC';
+
+    // Seed each class so every key mixes letters, digits and symbols, then
+    // shuffle and group. 24 random characters gives roughly 129 bits.
+    $chars = [
+        $letters[random_int(0, strlen($letters) - 1)],
+        $letters[random_int(0, strlen($letters) - 1)],
+        $digits[random_int(0, strlen($digits) - 1)],
+        $digits[random_int(0, strlen($digits) - 1)],
+        $symbols[random_int(0, strlen($symbols) - 1)],
+        $symbols[random_int(0, strlen($symbols) - 1)],
+    ];
+    for ($i = count($chars); $i < 24; $i++) {
+        $chars[] = $all[random_int(0, strlen($all) - 1)];
+    }
+    for ($i = count($chars) - 1; $i > 0; $i--) {
+        $j = random_int(0, $i);
+        [$chars[$i], $chars[$j]] = [$chars[$j], $chars[$i]];
+    }
+    $groups = [];
+    foreach (array_chunk($chars, 6) as $chunk) {
+        $groups[] = implode('', $chunk);
+    }
+    return 'DKP-' . $code . '-' . implode('-', $groups);
+}
+
+const SITE_LICENSE_SIGN_PREFIX = 'dukani-site-license-v1|';
+
+function site_license_private_key(): string
+{
+    static $secret = null;
+    if (is_string($secret)) {
+        return $secret;
+    }
+    $file = (string)site_config('license_private_key_file');
+    if ($file === '' || !is_file($file) || !is_readable($file)) {
+        throw new RuntimeException('Licence signing key not found. Set LICENSE_PRIVATE_KEY_FILE in site/.env.');
+    }
+    $raw = base64_decode(trim((string)file_get_contents($file)), true);
+    if (!is_string($raw) || strlen($raw) !== SODIUM_CRYPTO_SIGN_SECRETKEYBYTES) {
+        throw new RuntimeException('The licence signing key file is invalid.');
+    }
+    return $secret = $raw;
+}
+
+function site_license_core_is_valid(string $core): bool
+{
+    return (bool)preg_match('/^DKP-(?:STR|BIZ|ENT)(?:-[A-Z0-9!@#$%^&*+=?]{6}){4}$/', $core);
+}
+
+/**
+ * Sign a random DKP key with the Ed25519 private key shared with the POS app.
+ * The POS app verifies "<core>.<base64url-signature>" against its embedded
+ * public key, so these keys activate offline.
+ */
+function site_license_sign(string $core): string
+{
+    $core = trim($core);
+    if (!site_license_core_is_valid($core)) {
+        throw new InvalidArgumentException('Invalid site licence key format.');
+    }
+    if (!function_exists('sodium_crypto_sign_detached')) {
+        throw new RuntimeException('The sodium extension is required to sign licence keys.');
+    }
+    $signature = sodium_crypto_sign_detached(SITE_LICENSE_SIGN_PREFIX . $core, site_license_private_key());
+    return $core . '.' . rtrim(strtr(base64_encode($signature), '+/', '-_'), '=');
+}
+
+function license_key_needs_signing(string $key): bool
+{
+    return site_license_core_is_valid(trim($key));
+}
+
+/**
+ * Older databases hold unsigned random keys from before site signing existed.
+ * Sign them in place (and update the matching order) once the private key is
+ * available, so old keys activate in the POS app too.
+ */
+function license_keys_upgrade_unsigned(PDO $pdo): void
+{
+    if (!function_exists('sodium_crypto_sign_detached')) {
+        return;
+    }
+    try {
+        site_license_private_key();
+    } catch (Throwable $e) {
+        return;
+    }
+    $rows = $pdo->query("SELECT id, key_value FROM license_keys WHERE instr(key_value, '.') = 0")->fetchAll();
+    if (!$rows) {
+        return;
+    }
+    $ownedTransaction = !$pdo->inTransaction();
+    if ($ownedTransaction) {
+        $pdo->beginTransaction();
+    }
+    try {
+        $now = date('c');
+        $updateKey = $pdo->prepare('UPDATE license_keys SET key_value = ?, updated_at = ? WHERE id = ?');
+        $updateOrder = $pdo->prepare('UPDATE orders SET license_key = ? WHERE license_key = ?');
+        foreach ($rows as $row) {
+            $old = (string)$row['key_value'];
+            if (!license_key_needs_signing($old)) {
+                continue;
+            }
+            $signed = site_license_sign($old);
+            $updateKey->execute([$signed, $now, (int)$row['id']]);
+            $updateOrder->execute([$signed, $old]);
+        }
+        if ($ownedTransaction) {
+            $pdo->commit();
+        }
+    } catch (Throwable $e) {
+        if ($ownedTransaction && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        site_log('Could not sign legacy licence keys: ' . $e->getMessage());
+    }
+}
+
+function license_unique_key(string $code = 'LIC'): string
+{
+    for ($attempt = 0; $attempt < 25; $attempt++) {
+        $core = license_random_key($code);
+        $key = site_license_sign($core);
+        $stmt = site_db()->prepare(
+            'SELECT 1 FROM license_keys WHERE key_value IN (?, ?)
+             UNION SELECT 1 FROM orders WHERE license_key IN (?, ?) LIMIT 1'
+        );
+        $stmt->execute([$key, $core, $key, $core]);
+        if (!$stmt->fetchColumn()) {
+            return $key;
+        }
+    }
+    throw new RuntimeException('Could not generate a unique licence key.');
+}
+
 function license_generate(array $order): string
 {
-    $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    $groups = [];
-    for ($g = 0; $g < 3; $g++) {
-        $chunk = '';
-        for ($i = 0; $i < 4; $i++) {
-            $chunk .= $alphabet[random_int(0, strlen($alphabet) - 1)];
-        }
-        $groups[] = $chunk;
-    }
     $plan = plan_by_id((string)$order['plan_id']);
-    return 'DKP-' . ($plan['code'] ?? 'LIC') . '-' . implode('-', $groups);
+    return license_unique_key((string)($plan['code'] ?? 'LIC'));
+}
+
+function license_key_find(string $key): ?array
+{
+    $key = trim($key);
+    if ($key === '') {
+        return null;
+    }
+    $stmt = site_db()->prepare('SELECT * FROM license_keys WHERE key_value = ? LIMIT 1');
+    $stmt->execute([$key]);
+    $row = $stmt->fetch();
+    return $row ?: null;
+}
+
+function license_key_get(int $id): ?array
+{
+    $stmt = site_db()->prepare('SELECT * FROM license_keys WHERE id = ? LIMIT 1');
+    $stmt->execute([$id]);
+    $row = $stmt->fetch();
+    return $row ?: null;
+}
+
+function license_keys_list(int $limit = 200, string $status = '', string $planId = '', string $search = ''): array
+{
+    $limit = max(1, min(1000, $limit));
+    $where = [];
+    $params = [];
+    if (in_array($status, ['unused', 'issued', 'active', 'revoked', 'expired'], true)) {
+        $where[] = 'status = ?';
+        $params[] = $status;
+    }
+    if ($planId !== '' && plan_by_id($planId) !== null) {
+        $where[] = 'plan_id = ?';
+        $params[] = $planId;
+    }
+    $term = trim($search);
+    if ($term !== '') {
+        $where[] = '(instr(lower(key_value), lower(?)) > 0
+            OR instr(lower(customer_name), lower(?)) > 0
+            OR instr(lower(business_name), lower(?)) > 0
+            OR instr(lower(email), lower(?)) > 0
+            OR instr(lower(order_ref), lower(?)) > 0
+            OR instr(lower(notes), lower(?)) > 0)';
+        for ($i = 0; $i < 6; $i++) {
+            $params[] = $term;
+        }
+    }
+    $sql = 'SELECT * FROM license_keys'
+        . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
+        . ' ORDER BY id DESC LIMIT ' . $limit;
+    $stmt = site_db()->prepare($sql);
+    $stmt->execute($params);
+    return $stmt->fetchAll();
+}
+
+function license_keys_stats(): array
+{
+    $stats = ['total' => 0, 'unused' => 0, 'issued' => 0, 'active' => 0, 'revoked' => 0, 'expired' => 0];
+    foreach (site_db()->query('SELECT status, COUNT(*) AS c FROM license_keys GROUP BY status') as $row) {
+        $status = (string)$row['status'];
+        $count = (int)$row['c'];
+        $stats['total'] += $count;
+        if (isset($stats[$status])) {
+            $stats[$status] = $count;
+        }
+    }
+    return $stats;
+}
+
+function license_keys_generate(string $planId, int $quantity = 1, array $meta = []): array
+{
+    $plan = plan_by_id($planId);
+    if ($plan === null) {
+        throw new InvalidArgumentException('Unknown licence tier.');
+    }
+    $quantity = max(1, min(50, $quantity));
+    $customer = mb_substr(trim((string)($meta['customer_name'] ?? '')), 0, 120);
+    $business = mb_substr(trim((string)($meta['business_name'] ?? '')), 0, 120);
+    $email = trim((string)($meta['email'] ?? ''));
+    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        throw new InvalidArgumentException('Enter a valid email address, or leave it blank.');
+    }
+    $notes = mb_substr(trim((string)($meta['notes'] ?? '')), 0, 500);
+    $assigned = $customer !== '' || $business !== '' || $email !== '';
+    $status = $assigned ? 'issued' : 'unused';
+    $now = date('c');
+
+    $db = site_db();
+    $rows = [];
+    $db->beginTransaction();
+    try {
+        $stmt = $db->prepare(
+            'INSERT INTO license_keys
+                (key_value, plan_id, plan_name, status, customer_name, business_name, email, order_ref, notes, created_at, assigned_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        for ($i = 0; $i < $quantity; $i++) {
+            $key = license_unique_key((string)($plan['code'] ?? 'LIC'));
+            $stmt->execute([
+                $key,
+                $plan['id'],
+                $plan['name'],
+                $status,
+                $customer,
+                $business,
+                $email,
+                '',
+                $notes,
+                $now,
+                $assigned ? $now : null,
+                $now,
+            ]);
+            $row = license_key_get((int)$db->lastInsertId());
+            if ($row !== null) {
+                $rows[] = $row;
+            }
+        }
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $e;
+    }
+    return $rows;
+}
+
+function license_key_set_status(int $id, string $action): ?array
+{
+    $row = license_key_get($id);
+    if ($row === null) {
+        return null;
+    }
+    $now = date('c');
+    if ($action === 'active') {
+        site_db()->prepare(
+            "UPDATE license_keys SET status = 'active', activated_at = COALESCE(activated_at, ?), revoked_at = NULL, updated_at = ? WHERE id = ?"
+        )->execute([$now, $now, $id]);
+    } elseif ($action === 'revoked') {
+        site_db()->prepare(
+            "UPDATE license_keys SET status = 'revoked', revoked_at = ?, updated_at = ? WHERE id = ?"
+        )->execute([$now, $now, $id]);
+    } elseif ($action === 'restore') {
+        $assigned = trim((string)$row['order_ref']) !== ''
+            || trim((string)$row['customer_name']) !== ''
+            || trim((string)$row['business_name']) !== ''
+            || trim((string)$row['email']) !== '';
+        site_db()->prepare(
+            'UPDATE license_keys SET status = ?, revoked_at = NULL, updated_at = ? WHERE id = ?'
+        )->execute([$assigned ? 'issued' : 'unused', $now, $id]);
+    } else {
+        throw new InvalidArgumentException('Unknown licence key action.');
+    }
+    return license_key_get($id);
+}
+
+function license_key_delete(int $id): bool
+{
+    $stmt = site_db()->prepare('DELETE FROM license_keys WHERE id = ?');
+    $stmt->execute([$id]);
+    return $stmt->rowCount() > 0;
+}
+
+function license_key_find_by_fingerprint(string $fingerprint): ?array
+{
+    $fingerprint = strtolower(trim($fingerprint));
+    if (!preg_match('/^[a-f0-9]{64}$/', $fingerprint)) {
+        return null;
+    }
+    foreach (site_db()->query('SELECT * FROM license_keys ORDER BY id') as $row) {
+        if (hash_equals(hash('sha256', (string)$row['key_value']), $fingerprint)) {
+            return $row;
+        }
+    }
+    return null;
+}
+
+/**
+ * Record a POS check-in. A key that is still unused/issued/active becomes
+ * active so the dashboard reflects that it has been put into use. Revoked and
+ * expired keys are left untouched so the POS app can react to that status.
+ */
+function license_key_checkin(string $key = '', string $fingerprint = ''): ?array
+{
+    $key = trim($key);
+    $row = $key !== '' ? license_key_find($key) : null;
+    if ($row === null && trim($fingerprint) !== '') {
+        $row = license_key_find_by_fingerprint($fingerprint);
+    }
+    if ($row === null) {
+        return null;
+    }
+    if (!in_array((string)$row['status'], ['revoked', 'expired'], true)) {
+        $now = date('c');
+        site_db()->prepare(
+            "UPDATE license_keys
+             SET status = 'active', activated_at = COALESCE(activated_at, ?), updated_at = ?
+             WHERE id = ? AND status IN ('unused', 'issued', 'active')"
+        )->execute([$now, $now, (int)$row['id']]);
+        $updated = license_key_get((int)$row['id']);
+        if ($updated !== null) {
+            $row = $updated;
+        }
+    }
+    return $row;
+}
+
+/** Small snapshot the admin page polls to refresh itself when a key is activated. */
+function license_keys_live_snapshot(): array
+{
+    $rows = site_db()->query('SELECT id, status, activated_at, revoked_at FROM license_keys ORDER BY id')->fetchAll();
+    $stats = license_keys_stats();
+    return [
+        'rows'        => $rows,
+        'stats'       => $stats,
+        'fingerprint' => hash('sha256', json_encode([$rows, $stats], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: ''),
+    ];
+}
+
+function license_key_register_order(array $order, string $key): void
+{
+    $now = date('c');
+    site_db()->prepare(
+        'INSERT OR IGNORE INTO license_keys
+            (key_value, plan_id, plan_name, status, customer_name, business_name, email, order_ref, notes, created_at, assigned_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )->execute([
+        $key,
+        (string)$order['plan_id'],
+        (string)$order['plan_name'],
+        'issued',
+        (string)($order['customer_name'] ?? ''),
+        (string)($order['business_name'] ?? ''),
+        (string)($order['email'] ?? ''),
+        (string)($order['reference'] ?? ''),
+        '',
+        $now,
+        $now,
+        $now,
+    ]);
 }
 
 function order_mark_paid(array $order): array
@@ -377,6 +785,7 @@ function order_mark_paid(array $order): array
     $stmt->execute([$license, date('c'), $order['reference']]);
 
     $paid = order_find($order['reference']) ?? $order;
+    license_key_register_order($paid, $license);
     send_order_email($paid);
     return $paid;
 }
@@ -656,7 +1065,6 @@ function http_json(string $method, string $url, array $headers = [], ?array $pay
     $body = curl_exec($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $error = curl_error($ch);
-    curl_close($ch);
 
     if ($body === false) {
         site_log('HTTP ' . $method . ' ' . $url . ' failed: ' . $error);

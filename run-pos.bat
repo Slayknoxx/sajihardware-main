@@ -55,6 +55,11 @@ if not errorlevel 1 (
   echo error_reporting=E_ALL
 ) > php-runtime.ini
 
+rem Point local licence check-ins at the local sales-site admin (port 8020)
+rem unless .env already configures LICENSE_SERVER_URL.
+findstr /B /R /C:"LICENSE_SERVER_URL=." ".env" >nul 2>nul
+if errorlevel 1 if not defined LICENSE_SERVER_URL set "LICENSE_SERVER_URL=http://127.0.0.1:8020"
+
 rem Always use php.exe: php-win.exe cannot host PHP's built-in web server.
 start "Dukani POS Server" /min "%PHP_EXE%" -c "%~dp0php-runtime.ini" -S 127.0.0.1:8000 router.php
 ping -n 3 127.0.0.1 >nul

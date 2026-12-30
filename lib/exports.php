@@ -164,6 +164,32 @@ function csv_export_file(array $user, string $type, array $filters = []): array
             $suffix = $report['period'] . '-' . str_replace('-', '', $report['date']) . '-' . $suffix;
             break;
 
+        case 'vat_return':
+            if (!in_array((string)($user['role'] ?? ''), ['ADMIN', 'MANAGER'], true)) {
+                throw new InvalidArgumentException('VAT Return export is available to admins and managers only.');
+            }
+            $report = analytics_report($user, [
+                'period' => (string)($filters['period'] ?? 'mtd'),
+                'start' => (string)($filters['start'] ?? ''),
+                'end' => (string)($filters['end'] ?? ''),
+            ]);
+            $vat = $report['vat_return'];
+            $headers = ['metric', 'value'];
+            $rows = [
+                ['Period', $report['period']['label']],
+                ['Period Start', $report['period']['start']],
+                ['Period End', $report['period']['end']],
+                ['Taxable Sales (16%)', money_minor_to_major((int)$vat['taxable_sales'])],
+                ['Output VAT', money_minor_to_major((int)$vat['output_vat'])],
+                ['Input VAT (Purchases)', money_minor_to_major((int)$vat['input_vat'])],
+                ['VAT Payable to KRA', money_minor_to_major((int)$vat['vat_payable'])],
+                ['VAT Credit Carried Forward', money_minor_to_major((int)$vat['vat_credit'])],
+                ['File by', (string)$vat['due_date_label']],
+                ['Due Date', (string)$vat['due_date']],
+            ];
+            $suffix = (string)($report['period']['key'] ?? 'vat_return') . '-' . $suffix;
+            break;
+
         case 'analytics':
             $report = analytics_report($user, [
                 'period' => (string)($filters['period'] ?? 'mtd'),

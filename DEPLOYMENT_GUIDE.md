@@ -26,7 +26,8 @@ This project is designed for:
 - Returns against a receipt with automatic restocking
 - Cash shift reconciliation (opening float, expected vs declared, with cash in/out from manual movements, supplier payments and cash refunds)
 - Admin-only full-field product and supplier editing with audit trail, including customer credit balance corrections
-- Extended payment methods: Cash, M-Pesa, Card, Bank, Mobile Money, Voucher, Credit
+- Payment methods: Cash, M-Pesa, Card, Cheque, Credit
+- Offline licensing: 14-day trial, Ed25519 license keys, 7-day grace period, Settings license panel, and unlicensed state banner
 - Role-based workspace: employees see sales, the product catalogue, quotations, and settings only
 - Collapsible sidebar that adapts to narrow windows
 - Local SQLite database
@@ -36,8 +37,9 @@ Files important to deployment:
 - [router.php](router.php) - main request router
 - [api.php](api.php) - main API entry point
 - [public/index.php](public/index.php) - frontend entry point
-- [config.php](config.php) - app settings
+- [config.php](config.php) - app settings, including `LICENSE_*` constants
 - [lib.php](lib.php) - shared logic and DB setup
+- [lib/license.php](lib/license.php) - license states, activation, clock guard, check-in
 - [lib/analytics.php](lib/analytics.php) - business analytics periods and reports
 - [lib/stock.php](lib/stock.php) - restocking and stock movement history
 - [lib/cashflow.php](lib/cashflow.php) - cash-flow ledger and admin entry editing
@@ -45,6 +47,7 @@ Files important to deployment:
 - [lib/quotations.php](lib/quotations.php) - quotation line and customer detail editing
 - [lib/products.php](lib/products.php) - existing product price and detail editing
 - [lib/exports.php](lib/exports.php) - current-data CSV exports
+- [lib/uploads.php](lib/uploads.php) - validated image uploads for products, barcodes, and logos
 - [lib/staff.php](lib/staff.php) - employee and branch record editing
 - [lib/credit.php](lib/credit.php) - credit sales, customer payments, and receivables
 - [lib/returns.php](lib/returns.php) - product-linked sale returns
@@ -151,18 +154,18 @@ This is the safest way to serve the app because [router.php](router.php) handles
 - the API routes
 - static assets under `public/`
 
-### Step 5: Initialize the admin password
+### Step 5: Sign in and change the default admin password
 
-The app does not ship with a usable default admin password. After the first
-startup, initialize the account from the machine that stores the database:
+The default admin login is `admin` / `admin123`. Sign in after first startup and
+change the password immediately. You can also initialize or recover the account
+from the machine that stores the database:
 
 ```powershell
 php -c .\php-runtime.ini tools\reset_password.php --user=admin
 ```
 
 The command generates a strong temporary password and prints it once. Sign in
-as `admin` with that password, then keep it private and rotate it to your own
-password.
+as `admin` with that password, then keep it private.
 
 ### Step 6: Offline use
 
@@ -267,10 +270,15 @@ Set permissions for the app and database:
 ```bash
 sudo chown -R www-data:www-data /var/www/dukani-pos
 sudo chmod -R 775 /var/www/dukani-pos/data
+sudo mkdir -p /var/www/dukani-pos/public/uploads
+sudo chmod -R 775 /var/www/dukani-pos/public/uploads
 sudo chmod -R 755 /var/www/dukani-pos
 ```
 
-This ensures the PHP process can read and write the SQLite database and logs.
+This ensures the PHP process can read and write the SQLite database, logs, and
+uploaded product/branding images. Set `DUKANI_UPLOAD_PATH` in `.env` if uploads
+must live outside `public/uploads`; the web server must still be able to serve
+that folder as `uploads/`.
 
 ### Step 6: Configure environment variables
 
@@ -282,6 +290,9 @@ Open [.env](.env) and set values for:
 - COMPANY_LOCATION
 - KRA_PIN
 - ETIMS settings if needed
+- `LICENSE_PUBLIC_KEY` only if you rotate keys (the built-in key ships by default);
+  optionally override `LICENSE_TRIAL_DAYS`, `LICENSE_GRACE_DAYS`,
+  `LICENSE_SERVER_URL`, and `LICENSE_CHECKIN_HOURS`
 
 Example:
 
@@ -289,6 +300,16 @@ Example:
 ETIMS_ENABLED=false
 KRA_PIN=YOUR_KRA_PIN_HERE
 ```
+
+Licensing works offline: after the 14-day trial an admin must activate a signed
+license key from **Settings -> License** (or the setup wizard). The private
+signing key stays in `tools/keys/private.key` on the vendor machine only; it
+must never be uploaded to a hosted server or included in a deployment package.
+If you point `LICENSE_SERVER_URL` at the sales site, POS check-ins call
+`/license/checkin` so the site admin marks activated keys as `active`. Keep the
+site rewrite rule for that path (`.htaccess` includes it; for Nginx, route it to
+`api.php?action=license_checkin`). Leaving `LICENSE_SERVER_URL` blank keeps POS
+fully offline.
 
 ### Step 7: Enable HTTPS
 
@@ -456,7 +477,7 @@ Copy-Item "C:\xampp\htdocs\dukani-pos\data\dukani_pos.sqlite3" "D:\Backups\dukan
 
 ## 7. M-Pesa payments
 
-M-Pesa is recorded as a direct payment method like Card or Bank. The cashier
+M-Pesa is recorded as a direct payment method like Card or Cheque. The cashier
 confirms the customer's payment and completes the sale, which is saved as fully
 paid in the local SQLite database. No external gateway, MySQL database, public
 callback URL, or additional credentials are required, and it works offline.
@@ -467,12 +488,13 @@ callback URL, or additional credentials are required, and it works offline.
 
 Before deployment:
 
-- Initialize the admin password with `tools/reset_password.php`; never use a public default
+- Change the default `admin` / `admin123` login immediately after first sign-in (or set a new password with `tools/reset_password.php`)
 - Use HTTPS
 - Restrict file permissions
 - Keep the database file outside public access if possible
 - Add firewall rules
 - Keep backups encrypted if possible
+- Never deploy `tools/keys/private.key` or commit it; activate a valid offline license key after the trial
 - Only expose necessary ports
 
 ---
@@ -485,7 +507,7 @@ Before deployment:
 2. Place the project under htdocs
 3. Start Apache
 4. Run the PHP router on localhost:8000
-5. Initialize the admin password with `tools/reset_password.php`, then log in
+5. Log in with `admin` / `admin123`, then change the password immediately (or reset it with `tools/reset_password.php`)
 6. Use the app normally
 
 ### Online server

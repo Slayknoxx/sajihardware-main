@@ -62,7 +62,7 @@ if (!function_exists('env_int')) {
 }
 
 define('APP_NAME', 'Dukani POS');
-define('APP_VERSION', '1.3.1');
+define('APP_VERSION', '1.4.0');
 define('COMPANY_NAME', 'Dukani POS');
 define('COMPANY_EMAIL', 'kimtaihassan131@gmail.com');
 define('COMPANY_LOCATION', 'Nairobi, Kenya');
@@ -73,11 +73,35 @@ define('VAT_RATE', 0.16);
  * outstanding balance on the customer account, and the remaining methods
  * (including M-Pesa) are recorded as fully paid direct payments.
  */
-define('PAYMENT_METHODS', ['Cash', 'M-Pesa', 'Card', 'Bank', 'Mobile Money', 'Voucher', 'Credit']);
+define('PAYMENT_METHODS', ['Cash', 'M-Pesa', 'Card', 'Cheque', 'Credit']);
+
+/**
+ * Direct payment channels accepted for customer and supplier payments.
+ * Credit is excluded because it is not a payment received or sent.
+ */
+define('PAYMENT_CHANNELS', ['Cash', 'M-Pesa', 'Card', 'Cheque']);
+
+/**
+ * Product categories offered in the product create/edit forms. Older products
+ * may hold legacy category names; the forms keep those selectable when editing
+ * so existing catalogue data is never lost.
+ */
+define('PRODUCT_CATEGORIES', [
+    'General',
+    'Food & Beverages',
+    'Electronics',
+    'Clothing',
+    'Pharmacy',
+    'Hardware',
+    'Stationery',
+    'Agriculture',
+    'Beauty',
+    'Other',
+]);
 
 // How a refund is paid back. "None" covers exchanges and goodwill returns where
 // no money changes hands. Credit is excluded: a credit sale never took cash in.
-define('REFUND_METHODS', ['Cash', 'M-Pesa', 'Card', 'Bank', 'Mobile Money', 'Voucher', 'None']);
+define('REFUND_METHODS', ['Cash', 'M-Pesa', 'Card', 'Cheque', 'None']);
 
 // Chart of accounts for spending. Expense entries pick from this list so the
 // analytics expense table groups by consistent names.
@@ -112,6 +136,8 @@ define('DATA_PATH', (string)env_value('DUKANI_DATA_PATH', BASE_PATH . DIRECTORY_
 define('DB_PATH', DATA_PATH . DIRECTORY_SEPARATOR . (string)env_value('DUKANI_DB_FILE', 'dukani_pos.sqlite3'));
 define('BACKUP_PATH', (string)env_value('DUKANI_BACKUP_PATH', DATA_PATH . DIRECTORY_SEPARATOR . 'backups'));
 define('LOGO_WEB_PATH', 'assets/dukani-logo.png');
+define('UPLOAD_PATH', (string)env_value('DUKANI_UPLOAD_PATH', BASE_PATH . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR . 'uploads'));
+define('UPLOAD_WEB_PREFIX', 'uploads');
 
 define('ETIMS_ENABLED', env_bool('ETIMS_ENABLED', false));
 define('KRA_PIN', env_value('KRA_PIN', 'YOUR_KRA_PIN_HERE'));
@@ -123,6 +149,15 @@ define('ETIMS_SANDBOX', env_bool('ETIMS_SANDBOX', false));
 define('ENABLE_RECEIPT_ENCRYPTION', true);
 define('ENABLE_RECEIPT_SIGNING', true);
 define('RECEIPT_SIGNATURE_ALGORITHM', 'sha256');
+
+// Licensing. Leave LICENSE_PUBLIC_KEY empty to run in unlicensed/trial mode only.
+// Populate it from tools/make_license.php keygen (the base64 public key, never the private one).
+define('LICENSE_PUBLIC_KEY', env_value('LICENSE_PUBLIC_KEY', 'I34vXob5ZwBGtG2DNea9dZAZRraAenO8FusuVJvZrM0='));
+define('LICENSE_TRIAL_DAYS', env_int('LICENSE_TRIAL_DAYS', 14));
+define('LICENSE_GRACE_DAYS', env_int('LICENSE_GRACE_DAYS', 7));
+// Optional hybrid check-in server. When empty the app works fully offline.
+define('LICENSE_SERVER_URL', env_value('LICENSE_SERVER_URL', ''));
+define('LICENSE_CHECKIN_HOURS', env_int('LICENSE_CHECKIN_HOURS', 24));
 
 define('ETIMS_CONFIG', [
     'enabled' => ETIMS_ENABLED,

@@ -312,10 +312,44 @@ try {
     $unknownDelete = $deleteBlocked($admin, 999999);
     check('deleting an unknown product is rejected', str_contains($unknownDelete, 'not found'), $unknownDelete);
 
+    // --- Sequential default SKUs -----------------------------------------
+    check('next default SKU starts at sku-0000001', next_product_sku() === 'sku-0000001', next_product_sku());
+    $autoCreate = static fn (array $extra = []): array => product_create($admin, $extra + [
+        'name' => 'Auto SKU Product',
+        'category' => 'General',
+        'buying_price' => '100',
+        'selling_price' => '150',
+        'vat_rate' => '0.16',
+        'quantity' => '2',
+    ]);
+    $autoOne = $autoCreate(['sku' => '', 'name' => 'Auto SKU One']);
+    check('creating without an SKU assigns sku-0000001',
+        ($autoOne['sku'] ?? '') === 'sku-0000001' && (int)($autoOne['id'] ?? 0) > 0, json_encode($autoOne));
+    $autoTwo = $autoCreate(['name' => 'Auto SKU Two']);
+    check('the next new product gets sku-0000002', ($autoTwo['sku'] ?? '') === 'sku-0000002', json_encode($autoTwo));
+    $customSku = $autoCreate(['sku' => 'CUSTOM-1', 'name' => 'Custom SKU Product']);
+    check('a custom SKU is kept when supplied', ($customSku['sku'] ?? '') === 'CUSTOM-1', json_encode($customSku));
+    $autoThree = $autoCreate(['name' => 'Auto SKU Three']);
+    check('the sequence continues after a custom SKU', ($autoThree['sku'] ?? '') === 'sku-0000003', json_encode($autoThree));
+    $pdo->prepare('INSERT INTO products(sku, name, category, buying_price, selling_price) VALUES(?,?,?,?,?)')
+        ->execute(['sku-0000009', 'Higher Sequential SKU', 'General', 0, 0]);
+    $autoFour = $autoCreate(['name' => 'Auto SKU Four']);
+    check('the sequence advances past the highest existing SKU', ($autoFour['sku'] ?? '') === 'sku-0000010', json_encode($autoFour));
+
     // --- Wiring -----------------------------------------------------------
-    check('product editing is limited to admins and managers', preg_match("/update_product'\\s*\\)\\s*\\{\\s*\\\$user\\s*=\\s*require_role\\(\\['ADMIN','MANAGER'\\]\\)/", (string)file_get_contents(__DIR__ . '/../api.php')) === 1);
-    check('product deletion is limited to admins and managers', preg_match("/delete_product'\\s*\\)\\s*\\{\\s*\\\$user\\s*=\\s*require_role\\(\\['ADMIN','MANAGER'\\]\\)/", (string)file_get_contents(__DIR__ . '/../api.php')) === 1);
-    check('the product edit helper is loaded by the API', str_contains((string)file_get_contents(__DIR__ . '/../api.php'), "lib/products.php"));
+    $apiSource = (string)file_get_contents(__DIR__ . '/../api.php');
+    $appSource = (string)file_get_contents(__DIR__ . '/../public/assets/app.js');
+    $indexSource = (string)file_get_contents(__DIR__ . '/../public/index.php');
+    check('product editing is limited to admins and managers', preg_match("/update_product'\\s*\\)\\s*\\{\\s*\\\$user\\s*=\\s*require_role\\(\\['ADMIN','MANAGER'\\]\\)/", $apiSource) === 1);
+    check('product deletion is limited to admins and managers', preg_match("/delete_product'\\s*\\)\\s*\\{\\s*\\\$user\\s*=\\s*require_role\\(\\['ADMIN','MANAGER'\\]\\)/", $apiSource) === 1);
+    check('the product edit helper is loaded by the API', str_contains($apiSource, "lib/products.php"));
+    check('save_product uses the shared product creation helper', str_contains($apiSource, 'product_create($user, input_json())'));
+    check('product list returns the next default SKU', str_contains($apiSource, "\$payload['next_sku'] = next_product_sku()"));
+    check('add product form has an auto-default SKU field', str_contains($indexSource, 'id="productSku"'));
+    check('add product form fills the next sequential SKU',
+        str_contains($appSource, 'function nextProductSku')
+        && str_contains($appSource, "padStart(7, '0')")
+        && str_contains($appSource, 'syncProductSkuDefault(result.next_sku)'));
 } finally {
     $cleanup();
 }

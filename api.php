@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/lib/security.php';
+require_once __DIR__ . '/lib/license.php';
 require_once __DIR__ . '/lib/import.php';
 require_once __DIR__ . '/lib/analytics.php';
 require_once __DIR__ . '/lib/stock.php';
@@ -18,8 +19,29 @@ require_once __DIR__ . '/lib/returns.php';
 require_once __DIR__ . '/lib/purchases.php';
 require_once __DIR__ . '/lib/shifts.php';
 require_once __DIR__ . '/lib/reset.php';
+require_once __DIR__ . '/lib/uploads.php';
 
 $action = $_GET['action'] ?? '';
+
+// Lightweight runtime signals used by the desktop launcher to keep the local
+// server alive while the POS page is open and stop it when the app is closed.
+// They deliberately skip the database/session so they stay fast and work on
+// the login screen too. Only record signals when the supervisor has created
+// its flag file, so hosted deployments do not get pointless disk writes.
+$runtimeDir = DATA_PATH . DIRECTORY_SEPARATOR . 'logs';
+$superviseFlag = $runtimeDir . DIRECTORY_SEPARATOR . 'runtime.supervise';
+if ($action === 'heartbeat' || $action === 'goodbye') {
+    if (is_file($superviseFlag)) {
+        if (!is_dir($runtimeDir)) {
+            @mkdir($runtimeDir, 0775, true);
+        }
+        $runtimeFile = $runtimeDir . DIRECTORY_SEPARATOR . ($action === 'heartbeat' ? 'runtime.heartbeat' : 'runtime.goodbye');
+        @file_put_contents($runtimeFile, sprintf('%.6f', microtime(true)), LOCK_EX);
+    }
+    security_send_headers();
+    json_response(['ok' => true]);
+}
+
 $timeoutMinutes = 30;
 if ($action !== 'health') {
     init_db();
@@ -85,6 +107,7 @@ try {
         json_response([
             'user' => $_SESSION['user'],
             'csrf' => security_csrf_token(),
+            'license' => license_status(),
             'company' => company_profile(),
             'setup_completed' => (string)(settings_get('setup_completed', '0') ?? '0') === '1',
             'permissions' => role_permissions_config()[$user['role']] ?? [],
@@ -98,10 +121,18 @@ try {
     }
     if ($action === 'me') {
         $me = session_current_user();
+        if ($me) {
+            try {
+                license_checkin();
+            } catch (Throwable $e) {
+                app_log('Session check error: ' . $e->getMessage());
+            }
+        }
         json_response([
             'user' => $me,
             'company' => company_profile(),
             'csrf' => security_csrf_token(),
+            'license' => license_status(),
             'version' => APP_VERSION,
             'setup_completed' => (string)(settings_get('setup_completed', '0') ?? '0') === '1',
             'permissions' => $me ? (role_permissions_config()[$me['role']] ?? []) : [],
@@ -205,6 +236,32 @@ try {
     // Safety net: keep taking automatic backups.
     backup_auto_maybe();
 
+    // Actions that must remain reachable while unlicensed so an admin can activate.
+    if (!license_action_is_exempt($action)) {
+        license_require();
+    }
+
+    if ($action === 'license_status') {
+        json_response(['license' => license_status(), 'version' => APP_VERSION]);
+    }
+
+    if ($action === 'license_activate') {
+        require_role(['ADMIN']);
+        $d = input_json();
+        try {
+            $status = license_activate((string)($d['key'] ?? ''));
+        } catch (InvalidArgumentException $e) {
+            json_response(['error' => $e->getMessage()], 400);
+        }
+        json_response(['ok' => true, 'license' => $status]);
+    }
+
+    if ($action === 'license_deactivate') {
+        require_role(['ADMIN']);
+        license_deactivate();
+        json_response(['ok' => true, 'license' => license_status()]);
+    }
+
     if ($action === 'dashboard') {
         $pdo = db();
         $today = date('Y-m-d');
@@ -285,7 +342,11 @@ try {
         } else {
             $rows = db()->query("SELECT * FROM {$table} ORDER BY id DESC LIMIT 300")->fetchAll();
         }
-        json_response(['rows' => $rows]);
+        $payload = ['rows' => $rows];
+        if ($table === 'products') {
+            $payload['next_sku'] = next_product_sku();
+        }
+        json_response($payload);
     }
 
     if ($action === 'customer_options') {
@@ -723,23 +784,8 @@ try {
 
     if ($action === 'save_product') {
         require_role(['ADMIN','MANAGER']);
-        $d = input_json();
-        $quantity = filter_var($d['quantity'] ?? null, FILTER_VALIDATE_INT);
-        $buyingPrice = money_to_minor($d['buying_price'] ?? null);
-        $sellingPrice = money_to_minor($d['selling_price'] ?? null);
-        $vatRate = (float)($d['vat_rate'] ?? VAT_RATE);
-        if ($quantity === false || $quantity < 0 || $buyingPrice < 0 || $sellingPrice < 0 || $vatRate < 0 || $vatRate > 1) {
-            json_response(['error' => 'Product quantity, prices, or VAT rate are invalid'], 400);
-        }
-        $stmt = db()->prepare('INSERT INTO products(sku, barcode, name, category, brand, image_path, barcode_image_path, warehouse, branch, buying_price, selling_price, quantity, reorder_level, supplier_id, supplied_quantity, vat_rate) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
-        $stmt->execute([$d['sku'], $d['barcode'] ?? '', $d['name'], $d['category'], $d['brand'] ?? '', $d['image_path'] ?? '', $d['barcode_image_path'] ?? '', $d['warehouse'] ?? 'Main', $d['branch'] ?? 'Main', $buyingPrice, $sellingPrice, $quantity, (int)($d['reorder_level'] ?? 5), !empty($d['supplier_id']) ? (int)$d['supplier_id'] : null, $quantity, $vatRate]);
-        $productId = (int)db()->lastInsertId();
-        if ($quantity > 0) {
-            db()->prepare('INSERT INTO stock_movements(product_id, quantity_delta, reason, reference, created_by) VALUES(?,?,?,?,?)')
-                ->execute([$productId, $quantity, 'OPENING', 'product-create', (int)$user['id']]);
-        }
-        audit($user['username'], 'CREATE_PRODUCT', $d['sku']);
-        json_response(['ok' => true]);
+        $user = require_login();
+        json_response(product_create($user, input_json()));
     }
 
     if ($action === 'update_product') {
@@ -1366,6 +1412,19 @@ try {
         json_response(['ok' => true]);
     }
 
+    if ($action === 'upload_image') {
+        $user = require_role(['ADMIN','MANAGER']);
+        if (!isset($_FILES['file']) || !is_array($_FILES['file'])) {
+            json_response(['error' => 'Choose an image file to upload'], 400);
+        }
+        $result = image_upload_store(
+            $_FILES['file'],
+            (string)($_POST['folder'] ?? 'general'),
+            $user
+        );
+        json_response($result);
+    }
+
     if ($action === 'save_setup') {
         require_role(['ADMIN']);
         $d = input_json();
@@ -1381,8 +1440,8 @@ try {
             json_response(['error' => 'Company email is not valid'], 400);
         }
         $logoPath = trim((string)($d['logo_path'] ?? LOGO_WEB_PATH));
-        if (str_contains($logoPath, '..') || !preg_match('#^assets/[A-Za-z0-9._/-]+$#', $logoPath)) {
-            json_response(['error' => 'Logo path must point inside the assets folder'], 400);
+        if (str_contains($logoPath, '..') || !preg_match('#^(?:assets|uploads)/[A-Za-z0-9._/-]+$#', $logoPath)) {
+            json_response(['error' => 'Logo path must point inside the assets or uploads folder'], 400);
         }
         $brandColor = trim((string)($d['brand_color'] ?? '#a70437'));
         if (!preg_match('/^#[0-9a-fA-F]{6}$/', $brandColor)) {
@@ -1420,11 +1479,21 @@ try {
             }
         }
 
+        $licenseKey = trim((string)($d['license_key'] ?? ''));
+        if ($licenseKey !== '') {
+            try {
+                license_activate($licenseKey);
+            } catch (InvalidArgumentException $e) {
+                json_response(['error' => $e->getMessage()], 400);
+            }
+        }
+
         settings_set('setup_completed', '1');
         audit($user['username'], 'SAVE_SETUP', $name);
         json_response([
             'ok' => true,
             'company' => company_profile(),
+            'license' => license_status(),
             'setup_completed' => true,
         ]);
     }

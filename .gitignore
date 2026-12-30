@@ -12,6 +12,7 @@ tools/keys/
 data/logs/
 
 # Runtime and debug output
+public/uploads/
 *.log
 tmp_*debug*.php
 debug_credentials.php

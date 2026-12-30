@@ -6,7 +6,9 @@ A self-contained one-page storefront for selling Dukani POS:
 - Checkout that creates an order and starts a real payment (Paystack, Flutterwave
   or manual M-Pesa), then issues a licence key and a signed download link.
 - Moderated customer reviews with a rating summary.
-- A small owner dashboard for orders and review moderation.
+- A small owner dashboard for orders, review moderation and licence key
+  management (generate keys per tier, check status, filter, activate, revoke,
+  restore, delete, CSV export).
 
 No framework, no build step, no external services beyond the payment gateway and
 PHP's cURL/SQLite extensions. The whole site is a handful of PHP files.
@@ -99,6 +101,7 @@ index index.php;
 location ^~ /data/ { deny all; }
 location ~ ^/(config|lib|router)\.php$ { deny all; }
 location ~ /\.(env|git) { deny all; }
+location = /license/checkin { rewrite ^ /api.php?action=license_checkin last; }
 
 location ~ \.php$ {
     include fastcgi_params;
@@ -157,7 +160,7 @@ per-order token. Point `DOWNLOAD_FILE` at the real installer and keep it
 **outside** the web root:
 
 ```
-DOWNLOAD_FILE=/home/you/releases/Dukani-POS-1.3.1-setup.exe
+DOWNLOAD_FILE=/home/you/releases/Dukani-POS-1.4.0-setup.exe
 ```
 
 If the file is missing, buyers still see their licence key and a friendly
@@ -178,10 +181,22 @@ form. Do not put the token in a URL, where it could be recorded in browser
 history, server logs, or referrer headers.
 
 - Paid revenue, paid orders, pending orders and the review queue.
-- **Mark paid** confirms a manual M-Pesa payment and issues the licence.
+- **Licence keys**: generate keys per tier (Starter, Business, Enterprise),
+  single or in batches up to 50, optionally assigned to a customer/business/email,
+  check a full key's status, filter/search keys, mark active/revoke/restore/delete,
+  and download the filtered list as CSV.
+- Keys are random strings using letters, digits and symbols, e.g.
+  `DKP-BIZ-AB3#KM-....<signature>` (four six-character groups with mixed
+  character types, followed by an Ed25519 signature so the POS app can verify
+  them offline).
+- Run `..\run-site-admin.bat` from the project root to start the local site on
+  port 8020, create `site/.env` on first run, copy the admin token to the
+  clipboard and open `admin.php`.
+- **Mark paid** confirms a manual M-Pesa payment and issues a licence key, which
+  is also registered in the licence key manager as `issued`.
 - Resend the licence email (only actually sends when `MAIL_ENABLED=true`).
 - Approve / reject / delete reviews.
-- CSV exports for orders and reviews.
+- CSV exports for orders, licence keys and reviews.
 
 Treat the URL as a password. Better: bookmark it after signing in — the session
 keeps you logged in. Do not link it from the public page.
@@ -206,16 +221,29 @@ immediately.
 
 ## 8. Licensing status (read this before selling)
 
-The site issues licence keys like `DKP-BIZ-XXXX-XXXX-XXXX` and stores them
-against the order, but the current POS build (1.3.x) does **not** enforce them:
-licensing was removed from the app in 1.3.0. In practice the key is a record of
-purchase, not a lock.
+The site issues random licence keys like
+`DKP-BIZ-AB3#KM-...<signature>` (four six-character groups mixing letters,
+digits and symbols) and stores them in the `license_keys` table. Each key is
+signed with the Ed25519 private key (`tools/keys/private.key` by default, or
+`LICENSE_PRIVATE_KEY_FILE`) using the same domain separator as the POS app, so
+the POS offline activation screen accepts it directly and maps the tier prefix
+to Starter, Business or Enterprise. Paid orders automatically register their
+key as `issued`; admins can also generate keys per tier from
+**Admin -> Licence keys**. Statuses are `unused`, `issued`, `active`, `revoked`
+(and `expired` is reserved for future time-limited keys).
 
-Before you rely on keys to stop unpaid use, restore licensing in the Windows app
-and make it validate keys issued here. If you want offline validation, the clean
-approach is to sign each key payload with an Ed25519 key in the site and embed
-the public key in the app.
-Ask for that as a follow-up before launch if enforcement matters.
+Keep the private key secret and outside the public web root; only the matching
+public key is embedded in the POS `config.php`. On an existing database, old
+unsigned `DKP-...` keys are signed in place automatically the next time the
+site opens while the private key is available.
+
+The POS app checks in to `/license/checkin` on activation (and periodically
+while signed in) when `LICENSE_SERVER_URL` points at this site. A matching
+`unused` or `issued` key becomes `active` automatically, and the open admin
+dashboard refreshes itself when a key status changes. Revoked keys are returned
+as revoked on the next check-in and are not reactivated by check-ins.
+`run-pos.bat` defaults local POS runs to `http://127.0.0.1:8020` unless
+`LICENSE_SERVER_URL` is set in `.env`; leaving it blank keeps POS fully offline.
 
 ## 9. Customising
 

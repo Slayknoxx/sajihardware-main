@@ -24,7 +24,8 @@ $authorised = $tokenConfigured
 if (!$authorised && $tokenConfigured && $provided !== '' && hash_equals($expected, $provided)) {
     session_regenerate_id(true);
     $_SESSION['site_admin_token_hash'] = $tokenSessionHash;
-    $authorised = true;
+    header('Location: admin.php', true, 303);
+    exit;
 }
 
 if (isset($_GET['logout'])) {
@@ -35,7 +36,18 @@ if (isset($_GET['logout'])) {
 }
 
 $db = site_db();
+if ($authorised && isset($_GET['ajax']) && $_GET['ajax'] === 'key_statuses') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $snapshot = license_keys_live_snapshot();
+    echo json_encode(['ok' => true, 'fingerprint' => $snapshot['fingerprint']], JSON_UNESCAPED_SLASHES);
+    exit;
+}
 $notice = '';
+if (!empty($_SESSION['site_admin_flash']) && is_string($_SESSION['site_admin_flash'])) {
+    $notice = $_SESSION['site_admin_flash'];
+    unset($_SESSION['site_admin_flash']);
+}
 
 if ($authorised && strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     if (!csrf_valid((string)($_POST['csrf'] ?? ''))) {
@@ -68,8 +80,40 @@ if ($authorised && strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 send_order_email($order);
                 $notice = 'Licence email re-sent to ' . $order['email'] . (site_config('mail')['enabled'] ? '' : ' (email is disabled in config, so nothing was actually sent).');
             }
+        } elseif ($action === 'key_generate') {
+            try {
+                $planId = (string)($_POST['plan'] ?? '');
+                $created = license_keys_generate($planId, (int)($_POST['quantity'] ?? 1), [
+                    'customer_name' => (string)($_POST['customer_name'] ?? ''),
+                    'business_name' => (string)($_POST['business_name'] ?? ''),
+                    'email'         => (string)($_POST['email'] ?? ''),
+                    'notes'         => (string)($_POST['notes'] ?? ''),
+                ]);
+                $plan = plan_by_id($planId);
+                $count = count($created);
+                $notice = $count . ' licence key' . ($count === 1 ? '' : 's') . ' generated for ' . ($plan['name'] ?? $planId) . '.';
+            } catch (Throwable $e) {
+                $notice = 'Could not generate keys: ' . $e->getMessage();
+            }
+        } elseif ($action === 'key_activate' || $action === 'key_revoke' || $action === 'key_restore') {
+            $target = ['key_activate' => 'active', 'key_revoke' => 'revoked', 'key_restore' => 'restore'][$action];
+            try {
+                $row = license_key_set_status($id, $target);
+                $notice = $row ? 'Licence key marked ' . $row['status'] . '.' : 'Licence key not found.';
+            } catch (Throwable $e) {
+                $notice = 'Could not update licence key: ' . $e->getMessage();
+            }
+        } elseif ($action === 'key_delete') {
+            $notice = license_key_delete($id) ? 'Licence key deleted.' : 'Licence key not found.';
         }
     }
+    // Post/Redirect/Get: reloading or auto-refreshing the dashboard must never
+    // re-submit a form (for example generating another key by accident).
+    if ($notice !== '') {
+        $_SESSION['site_admin_flash'] = $notice;
+    }
+    header('Location: admin.php', true, 303);
+    exit;
 }
 
 // CSV exports
@@ -87,6 +131,21 @@ if ($authorised && isset($_GET['export'])) {
                 $row['business_name'], $row['email'], $row['phone'], $row['location'], $row['gateway'], $row['license_key'],
             ]);
         }
+    } elseif ($kind === 'keys') {
+        fputcsv($out, ['license_key', 'plan_id', 'plan_name', 'status', 'customer', 'business', 'email', 'order_ref', 'notes', 'created_at', 'assigned_at', 'activated_at', 'revoked_at', 'updated_at']);
+        $exportKeys = license_keys_list(
+            5000,
+            (string)($_GET['status'] ?? ''),
+            (string)($_GET['plan'] ?? ''),
+            (string)($_GET['q'] ?? '')
+        );
+        foreach ($exportKeys as $row) {
+            fputcsv($out, [
+                $row['key_value'], $row['plan_id'], $row['plan_name'], $row['status'], $row['customer_name'],
+                $row['business_name'], $row['email'], $row['order_ref'], $row['notes'], $row['created_at'],
+                $row['assigned_at'], $row['activated_at'], $row['revoked_at'], $row['updated_at'],
+            ]);
+        }
     } else {
         fputcsv($out, ['id', 'created_at', 'status', 'rating', 'name', 'business', 'role', 'message']);
         foreach ($db->query('SELECT * FROM reviews ORDER BY id DESC') as $row) {
@@ -96,6 +155,21 @@ if ($authorised && isset($_GET['export'])) {
     fclose($out);
     exit;
 }
+
+$keySearch = $authorised ? trim((string)($_GET['key'] ?? '')) : '';
+$licenseCheck = $keySearch !== '' ? license_key_find($keySearch) : null;
+$keyStatus = $authorised ? (string)($_GET['status'] ?? '') : '';
+$keyPlan = $authorised ? (string)($_GET['plan'] ?? '') : '';
+$keyQuery = $authorised ? trim((string)($_GET['q'] ?? '')) : '';
+$licenseKeys = $authorised ? license_keys_list(200, $keyStatus, $keyPlan, $keyQuery) : [];
+$licenseStats = $authorised ? license_keys_stats() : ['total' => 0, 'unused' => 0, 'issued' => 0, 'active' => 0, 'revoked' => 0, 'expired' => 0];
+$keyLiveFingerprint = $authorised ? license_keys_live_snapshot()['fingerprint'] : '';
+$keyExportUrl = 'admin.php?' . http_build_query([
+    'export' => 'keys',
+    'status' => $keyStatus,
+    'plan'   => $keyPlan,
+    'q'      => $keyQuery,
+]);
 
 $orders = $authorised ? $db->query('SELECT * FROM orders ORDER BY id DESC LIMIT 200')->fetchAll() : [];
 $reviews = $authorised ? $db->query('SELECT * FROM reviews ORDER BY id DESC LIMIT 200')->fetchAll() : [];
@@ -117,7 +191,11 @@ if (!is_file((string)$config['download_file'])) {
 }
 function status_pill(string $status): string
 {
-    $map = ['paid' => 'ok', 'pending' => 'warn', 'failed' => 'bad', 'cancelled' => 'muted', 'approved' => 'ok', 'rejected' => 'bad'];
+    $map = [
+        'paid' => 'ok', 'pending' => 'warn', 'failed' => 'bad', 'cancelled' => 'muted',
+        'approved' => 'ok', 'rejected' => 'bad',
+        'unused' => 'muted', 'issued' => 'warn', 'active' => 'ok', 'revoked' => 'bad', 'expired' => 'bad',
+    ];
     return '<span class="pill ' . ($map[$status] ?? 'muted') . '">' . h($status) . '</span>';
 }
 ?>
@@ -174,6 +252,146 @@ function status_pill(string $status): string
         <div class="admin-kpi"><span>Awaiting payment</span><strong><?= $pendingCount ?></strong></div>
         <div class="admin-kpi"><span>Reviews to check</span><strong><?= $reviewQueue ?></strong></div>
     </div>
+
+    <section class="admin-panel">
+        <div class="admin-panel-head">
+            <h2>Licence keys</h2>
+            <div class="panel-actions">
+                <span><?= (int)$licenseStats['total'] ?> total - <?= (int)$licenseStats['unused'] ?> unused - <?= (int)$licenseStats['issued'] ?> issued - <?= (int)$licenseStats['active'] ?> active - <?= (int)$licenseStats['revoked'] ?> revoked</span>
+                <a href="<?= h($keyExportUrl) ?>" class="btn btn-sm btn-outline">Download CSV</a>
+            </div>
+        </div>
+
+        <div class="admin-key-tools">
+            <form method="post" class="admin-key-form">
+                <?= csrf_field() ?>
+                <input type="hidden" name="do" value="key_generate">
+                <h3>Generate keys</h3>
+                <p class="muted" style="margin:0 0 12px;font-size:.8rem">Keys are Ed25519-signed for offline activation in Dukani POS. Status switches to active automatically when the app checks in.</p>
+                <div class="admin-key-fields">
+                    <label>Tier
+                        <select name="plan" required>
+                            <?php foreach ($config['plans'] as $plan): ?>
+                                <option value="<?= h($plan['id']) ?>"><?= h($plan['name']) ?> (<?= h($plan['code']) ?>)</option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label>Quantity
+                        <input type="number" name="quantity" min="1" max="50" value="1" required>
+                    </label>
+                    <label>Customer (optional)
+                        <input type="text" name="customer_name" maxlength="120">
+                    </label>
+                    <label>Business (optional)
+                        <input type="text" name="business_name" maxlength="120">
+                    </label>
+                    <label>Email (optional)
+                        <input type="email" name="email" maxlength="160">
+                    </label>
+                    <label>Note (optional)
+                        <input type="text" name="notes" maxlength="500">
+                    </label>
+                </div>
+                <button class="btn btn-primary btn-sm" type="submit">Generate keys</button>
+            </form>
+
+            <form method="get" class="admin-key-check">
+                <h3>Check key status</h3>
+                <label>Paste full licence key
+                    <input type="text" name="key" value="<?= h($keySearch) ?>" placeholder="DKP-BIZ-XXXXXX-XXXXXX-XXXXXX-XXXXXX.<signature>" autocomplete="off">
+                </label>
+                <div class="admin-key-check-actions">
+                    <button class="btn btn-sm btn-outline" type="submit">Check status</button>
+                    <?php if ($keySearch !== ''): ?>
+                        <a class="btn btn-sm btn-outline" href="admin.php">Clear</a>
+                    <?php endif; ?>
+                </div>
+                <?php if ($keySearch !== ''): ?>
+                    <?php if ($licenseCheck): ?>
+                        <div class="key-check-result">
+                            <div><span class="muted">Key</span><code class="key-code"><?= h($licenseCheck['key_value']) ?></code></div>
+                            <div><span class="muted">Status</span><?= status_pill((string)$licenseCheck['status']) ?></div>
+                            <div><span class="muted">Tier</span><?= h($licenseCheck['plan_name']) ?> (<?= h($licenseCheck['plan_id']) ?>)</div>
+                            <div><span class="muted">Customer</span><?= h($licenseCheck['customer_name'] ?: '-') ?><?= $licenseCheck['business_name'] ? ' - ' . h($licenseCheck['business_name']) : '' ?></div>
+                            <div><span class="muted">Email</span><?= h($licenseCheck['email'] ?: '-') ?></div>
+                            <div><span class="muted">Order</span><?= h($licenseCheck['order_ref'] ?: '-') ?></div>
+                            <div><span class="muted">Created</span><?= h(date('d M Y H:i', strtotime((string)$licenseCheck['created_at']) ?: time())) ?></div>
+                            <div><span class="muted">Assigned</span><?= h($licenseCheck['assigned_at'] ? date('d M Y H:i', strtotime((string)$licenseCheck['assigned_at']) ?: time()) : '-') ?></div>
+                            <div><span class="muted">Activated</span><?= h($licenseCheck['activated_at'] ? date('d M Y H:i', strtotime((string)$licenseCheck['activated_at']) ?: time()) : '-') ?></div>
+                            <div><span class="muted">Revoked</span><?= h($licenseCheck['revoked_at'] ? date('d M Y H:i', strtotime((string)$licenseCheck['revoked_at']) ?: time()) : '-') ?></div>
+                            <?php if ($licenseCheck['notes'] !== ''): ?><div><span class="muted">Note</span><?= h($licenseCheck['notes']) ?></div><?php endif; ?>
+                        </div>
+                    <?php else: ?>
+                        <p class="form-error">No licence key matches that value.</p>
+                    <?php endif; ?>
+                <?php endif; ?>
+            </form>
+        </div>
+
+        <form method="get" class="admin-key-filters">
+            <input type="text" name="q" value="<?= h($keyQuery) ?>" placeholder="Search key, customer, email, order or note">
+            <select name="status">
+                <option value="">All statuses</option>
+                <?php foreach (['unused' => 'Unused', 'issued' => 'Issued', 'active' => 'Active', 'revoked' => 'Revoked', 'expired' => 'Expired'] as $value => $label): ?>
+                    <option value="<?= h($value) ?>"<?= $keyStatus === $value ? ' selected' : '' ?>><?= h($label) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <select name="plan">
+                <option value="">All tiers</option>
+                <?php foreach ($config['plans'] as $plan): ?>
+                    <option value="<?= h($plan['id']) ?>"<?= $keyPlan === $plan['id'] ? ' selected' : '' ?>><?= h($plan['name']) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <button class="btn btn-sm btn-outline" type="submit">Filter</button>
+            <a class="btn btn-sm btn-outline" href="admin.php">Reset</a>
+        </form>
+
+        <div class="table-scroll">
+            <table class="admin-table admin-key-table">
+                <thead>
+                    <tr><th>Licence key</th><th>Tier</th><th>Status</th><th>Customer / order</th><th>Created</th><th></th></tr>
+                </thead>
+                <tbody>
+                <?php if (!$licenseKeys): ?>
+                    <tr><td colspan="6" class="empty-row">No licence keys match. Generate keys above or adjust the filters.</td></tr>
+                <?php endif; ?>
+                <?php foreach ($licenseKeys as $item): ?>
+                    <tr>
+                        <td>
+                            <code class="key-code"><?= h($item['key_value']) ?></code><br>
+                            <button type="button" class="tiny-btn" data-copy-key="<?= h($item['key_value']) ?>">Copy</button>
+                        </td>
+                        <td><?= h($item['plan_name']) ?><br><span class="muted"><?= h($item['plan_id']) ?></span></td>
+                        <td><?= status_pill((string)$item['status']) ?></td>
+                        <td>
+                            <strong><?= h($item['customer_name'] ?: '-') ?></strong>
+                            <?php if ($item['business_name'] !== ''): ?><br><span class="muted"><?= h($item['business_name']) ?></span><?php endif; ?>
+                            <?php if ($item['email'] !== ''): ?><br><a href="mailto:<?= h($item['email']) ?>"><?= h($item['email']) ?></a><?php endif; ?>
+                            <?php if ($item['order_ref'] !== ''): ?><br><span class="muted">Order <?= h($item['order_ref']) ?></span><?php endif; ?>
+                            <?php if ($item['notes'] !== ''): ?><br><span class="muted"><?= h($item['notes']) ?></span><?php endif; ?>
+                        </td>
+                        <td class="muted"><?= h(date('d M Y H:i', strtotime((string)$item['created_at']) ?: time())) ?></td>
+                        <td class="row-actions">
+                            <form method="post">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="id" value="<?= (int)$item['id'] ?>">
+                                <?php if ($item['status'] !== 'active' && $item['status'] !== 'revoked'): ?>
+                                    <button class="tiny-btn ok" name="do" value="key_activate">Mark active</button>
+                                <?php endif; ?>
+                                <?php if ($item['status'] === 'revoked'): ?>
+                                    <button class="tiny-btn ok" name="do" value="key_restore">Restore</button>
+                                <?php else: ?>
+                                    <button class="tiny-btn bad" name="do" value="key_revoke" onclick="return confirm('Revoke this licence key?')">Revoke</button>
+                                <?php endif; ?>
+                                <button class="tiny-btn bad" name="do" value="key_delete" onclick="return confirm('Delete this licence key permanently?')">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
 
     <section class="admin-panel">
         <div class="admin-panel-head">
@@ -265,5 +483,51 @@ function status_pill(string $status): string
     </section>
 <?php endif; ?>
 </main>
+<script>
+document.addEventListener('click', function (event) {
+  var button = event.target.closest('[data-copy-key]');
+  if (!button) return;
+  var text = button.getAttribute('data-copy-key') || '';
+  if (!navigator.clipboard) return;
+  navigator.clipboard.writeText(text).then(function () {
+    var old = button.textContent;
+    button.textContent = 'Copied';
+    setTimeout(function () { button.textContent = old; }, 1200);
+  });
+});
+document.addEventListener('submit', function (event) {
+  var form = event.target;
+  if (!form || String(form.getAttribute('method') || 'get').toLowerCase() !== 'post') return;
+  if (form.dataset.submitting === '1') {
+    event.preventDefault();
+    return;
+  }
+  form.dataset.submitting = '1';
+});
+<?php if ($authorised): ?>
+(function () {
+  var initial = <?= json_encode($keyLiveFingerprint) ?>;
+  var busy = false;
+  function isEditing() {
+    var el = document.activeElement;
+    if (el && el.closest && el.closest('input, textarea, select')) return true;
+    return !!document.querySelector('.admin-key-form:focus-within, .admin-key-check:focus-within, .admin-key-filters:focus-within');
+  }
+  window.setInterval(function () {
+    if (document.hidden || busy || isEditing()) return;
+    busy = true;
+    fetch('admin.php?ajax=key_statuses', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (data) {
+        if (data && data.ok && data.fingerprint && data.fingerprint !== initial) {
+          window.location.reload();
+        }
+      })
+      .catch(function () {})
+      .finally(function () { busy = false; });
+  }, 5000);
+})();
+<?php endif; ?>
+</script>
 </body>
 </html>

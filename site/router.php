@@ -19,6 +19,12 @@ if (str_contains($path, "\0") || preg_match('#(^|/)\.\.(/|$)#', $path)) {
     return true;
 }
 
+if ($path === '/license/checkin') {
+    $_GET['action'] = 'license_checkin';
+    require __DIR__ . '/api.php';
+    return true;
+}
+
 $entryPoints = ['/', '/index.php', '/legal.php', '/sitemap.php', '/admin.php', '/api.php', '/callback.php', '/webhook.php', '/download.php'];
 
 if (in_array($path, $entryPoints, true)) {

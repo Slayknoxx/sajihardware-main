@@ -23,17 +23,29 @@ Dukani POS is a local web-based point-of-sale system for shops. It uses PHP, HTM
 - Responsive touchscreen-friendly sales screen.
 - White-label branding: company name, logo, contact details, receipt footer, and
   brand colour are configurable and applied to the app shell and printed receipts.
-- First-run setup wizard for the business profile and first branch.
+- Sales-site admin licence key manager: generate random alphanumeric + symbol
+  keys per tier, check status, activate/revoke/restore/delete, filter and export.
+  Generated keys are Ed25519-signed and activate the POS app offline; run
+  `run-site-admin.bat` to launch the local admin site.
+- First-run setup wizard for the business profile, first branch, and an optional
+  license key.
+- Offline licensing: a 14-day trial with a 7-day grace period after expiry,
+  Ed25519-signed license keys (perpetual one-time install or time-limited), a
+  Settings license panel, and an unlicensed state banner. Invalid, revoked,
+  expired, wrong-machine, and clock-tampered states are blocked while the
+  license and backup screens stay reachable.
 - CSV import for products, customers, and suppliers with preview, duplicate
   handling, and all-or-nothing commits.
-- Product catalog with SKU, barcode, image path, barcode image path, category, branch, warehouse, buying price, selling price, stock, and reorder level.
+- Product catalog with SKU (new products default to the next sequential code: `sku-0000001`, `sku-0000002`, ...), barcode, product image, barcode image, category dropdown, branch, warehouse, buying price, selling price, stock, and reorder level.
+- Image pickers with upload and preview for product photos, barcode images, and branding logos (JPG, PNG, WebP, or GIF, up to 2 MB).
 - Barcode scanner support through the search box. Most USB scanners work like a keyboard, so click the search field and scan.
-- Cart, discount, cash/M-Pesa/card/voucher/credit/mixed payment methods, VAT-inclusive totals, sale hold, proforma print, checkout, stock deduction, and receipt printing.
+- Cart, discount, cash/M-Pesa/card/cheque/credit/mixed payment methods, VAT-inclusive totals, sale hold, proforma print, checkout, stock deduction, and receipt printing.
 - Branded receipts using the configured company profile and logo (default
   `public/assets/dukani-logo.png`).
 - Admin, Manager, and Employee login roles.
 - Admin user creation, employee records, branches, customers, suppliers, expenses, reports, sync queue, audit logs, and backups.
 - Business analytics with selectable periods, comparisons, revenue trends, top products and cashiers, payment mix, inventory, expenses, sales mix, customers, and eTIMS compliance.
+- VAT Return card with taxable sales, output VAT, input VAT from purchases and stock expenses, VAT payable or credit, the 20th-of-next-month filing date, and CSV export for Admins and Managers.
 - Collapsible sidebar that remembers its state and switches to an icon rail on narrow or split windows.
 - Restocking from the Products page, with an optional buying-price update and a visible stock movement ledger.
 - Purchase orders with per-line unit costs, partial receiving, automatic PARTIAL/RECEIVED status, optional buying-price updates on delivery, and automatic supplier-credit posting (skippable with *Paid upfront*) plus a supplier payments form that reduces the balance and logs a cash expense.
@@ -72,14 +84,57 @@ kimtaihassan131@gmail.com.
 
 ```text
 Username: admin
+Password: admin123
 ```
 
-The app does not include a public default admin password. After startup, run
-`php -c .\php-runtime.ini tools\reset_password.php --user=admin` on the machine
-that stores the database. It generates and prints a strong temporary password
-once. Existing installations with the old `admin123` password are automatically
-invalidated; initialize a new password with the same command. Portable builds
-include this reset utility.
+For security, change this default password immediately after your first sign-in.
+Existing installations are restored to the default login once on upgrade, and
+new installations are seeded with it. To set or recover a password from the
+machine that stores the database, run:
+
+```powershell
+php -c .\php-runtime.ini tools\reset_password.php --user=admin
+```
+
+It generates and prints a strong temporary password once. Portable builds include
+this reset utility.
+
+## Offline Licensing
+
+New installations start with a 14-day local trial. When no paid license is
+stored, the app stays usable during the trial and then shows an activation
+banner; regular actions return `402 LICENSE_REQUIRED` until an admin activates a
+valid key. **Settings -> License** (and the first-run setup wizard) accept the
+license key. Invalid keys, revoked keys, keys bound to another machine, and an
+expired trial or license are rejected. While unlicensed, the license panel,
+setup, and backup/restore actions remain reachable so an installation can be
+recovered.
+
+License keys are signed offline with Ed25519. Only the public key is embedded
+in `config.php` (`LICENSE_PUBLIC_KEY`); the private key stays in
+`tools/keys/private.key` and must never be committed, copied to a customer
+machine, or included in a package. A one-time install uses a perpetual key
+(omit `--days`); time-limited keys honour `LICENSE_GRACE_DAYS` after expiry.
+Sales-site keys generated from `site/admin.php` (random tier keys signed with
+the same private key) are accepted by the same offline verifier.
+
+```powershell
+# Run once on the build machine when no key pair exists yet (do not ship the private key)
+php -c .\php-runtime.ini tools\make_license.php keygen
+
+# Issue a perpetual one-time install key, or add --days=365 for a time-limited key
+php -c .\php-runtime.ini tools\make_license.php issue --customer="Shop Name" --plan=standard
+php -c .\php-runtime.ini tools\make_license.php issue --customer="Shop Name" --plan=standard --days=365 --machine=<Machine ID from Settings>
+```
+
+The **Machine ID** shown in **Settings -> License** can be used with `--machine`
+to bind a key to one computer. Optional hybrid check-in is disabled unless
+`LICENSE_SERVER_URL` is set; leaving it blank keeps licensing fully offline.
+When check-in is configured, activating a key immediately calls the site's
+`/license/checkin` endpoint so the sales-site admin marks it `active`
+(`run-pos.bat` defaults local runs to `http://127.0.0.1:8020` unless `.env`
+sets `LICENSE_SERVER_URL`). A clock-rollback guard persists
+`license_clock_tampered` and is cleared by activating a valid key.
 
 ## Run Locally
 
@@ -156,6 +211,7 @@ dukani_hardware_pos_web/
     analytics.php         Business analytics periods, KPIs, and reports
     exports.php           Current-data CSV exports
     import.php            CSV templates, parsing, validation/preview, commit
+    license.php           License states, clock guard, activation, check-in
     cashflow.php           Cash-flow ledger and admin entry editing
     people.php             Customer and supplier record editing
     products.php           Existing product price and detail editing
@@ -165,6 +221,7 @@ dukani_hardware_pos_web/
     stock.php              Restocking and stock movement history
   tests/                   Phase 1–5 regression suites and helpers
   tools/
+    make_license.php       Issues signed offline license keys
     reset_password.php     Break-glass CLI password recovery
     phase1_snapshot.php    Backup/integrity snapshot helper
   packaging/
@@ -194,8 +251,8 @@ dukani_hardware_pos_web/
 
 ## M-Pesa Payments
 
-M-Pesa is recorded as a direct payment method at checkout, alongside Card, Bank,
-Mobile Money, and Voucher. Confirm the customer's payment on your phone, select
+M-Pesa is recorded as a direct payment method at checkout, alongside Card and
+Cheque. Confirm the customer's payment on your phone, select
 M-Pesa in the POS, and complete the sale. The sale is saved as fully paid in the
 local SQLite database without calling an external payment gateway, so it works
 offline and needs no external gateway, MySQL database, or callback endpoint.

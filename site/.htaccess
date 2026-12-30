@@ -4,6 +4,7 @@ DirectoryIndex index.php
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteRule ^sitemap\.xml$ sitemap.php [L]
+    RewriteRule ^license/checkin/?$ api.php?action=license_checkin [QSA,L]
 </IfModule>
 
 # Never serve the database, logs, environment file or internal PHP includes.

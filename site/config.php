@@ -58,7 +58,7 @@ if (PHP_SAPI !== 'cli' && !empty($_SERVER['HTTP_HOST'])) {
     $isLocalHost = in_array($hostOnly, ['localhost', '127.0.0.1', '::1'], true);
 }
 
-$version = '1.3.1';
+$version = '1.4.0';
 
 return [
     // --- Identity ------------------------------------------------------------
@@ -72,7 +72,7 @@ return [
     'phone'        => (string)site_env('SALES_PHONE', '+254 112 982 306'),
     'whatsapp'     => (string)site_env('SALES_WHATSAPP', '254112982306'),
     'location'     => 'Nairobi, Kenya',
-    'app_version'  => '1.3.1',
+    'app_version'  => '1.4.0',
     // --- Money ---------------------------------------------------------------
     'currency'      => 'KES',
     'currency_symbol' => 'Ksh',
@@ -194,6 +194,15 @@ return [
         'require_approval' => site_bool('REVIEWS_REQUIRE_APPROVAL', true),
         'max_per_ip_day'   => (int)site_env('REVIEWS_MAX_PER_DAY', '3'),
     ],
+
+    // --- Licensing -----------------------------------------------------------
+    // Ed25519 private key used to sign generated licence keys. The POS app
+    // verifies them offline with the public key embedded in its config.php.
+    // Keep this file outside the public web root; never commit it.
+    'license_private_key_file' => (string)site_env(
+        'LICENSE_PRIVATE_KEY_FILE',
+        dirname(__DIR__) . DIRECTORY_SEPARATOR . 'tools' . DIRECTORY_SEPARATOR . 'keys' . DIRECTORY_SEPARATOR . 'private.key'
+    ),
 
     // --- Admin ---------------------------------------------------------------
     // Set a random token (at least 32 characters) before enabling the dashboard.

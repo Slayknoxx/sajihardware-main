@@ -1,6 +1,6 @@
 # Dukani POS — User Manual
 
-**Version:** 1.3.1  
+**Version:** 1.4.0
 **Last updated:** December 2026
 
 Dukani POS is a local, web-based point-of-sale system for retail shops and
@@ -58,7 +58,7 @@ The app stores its data in:
 - `data/dukani_pos.sqlite3` — the live database
 - `data/backups/` — manual and automatic backups
 - `data/logs/app.log` — application logs
-- `public/uploads/` — product images
+- `public/uploads/` - uploaded product images, barcode images, and branding logos
 
 ---
 
@@ -73,10 +73,15 @@ Choose **one** of the installation methods below.
    `C:\Program Files\Dukani-POS` (per-machine).
 3. Start **Dukani POS** from the Start Menu or desktop shortcut.
    The launcher (`dukani-pos.exe`):
-   - starts the bundled PHP server on the first free port from **8000–8010**,
+   - starts the bundled PHP server on the first free port from **8000-8010**,
    - waits until the app answers,
-   - opens the app in your default browser.
-4. To stop the server, run `dukani-pos.exe --stop` or close the server window.
+   - opens the app in your default browser,
+   - keeps the server running while the POS page is open, and stops it when the
+     POS tab/window is closed so the port is released.
+4. To stop the server immediately, run `dukani-pos.exe --stop` (also available
+   as **Stop Dukani POS Server** in the Start Menu). Closing the POS browser
+   window stops it automatically; if the browser is killed without closing
+   cleanly, the launcher releases the port within about two minutes.
 5. Database and backups live in the install folder under `data\`. Upgrades keep
    your existing database. The uninstaller asks before deleting it.
 
@@ -150,6 +155,11 @@ built-in defaults.
 | `DUKANI_DATA_PATH` | Alternative data folder (used by tests) |
 | `DUKANI_DB_FILE` | Alternative database filename |
 | `DUKANI_BACKUP_PATH` | Alternative backup folder |
+| `LICENSE_PUBLIC_KEY` | Base64 Ed25519 public key used to verify offline license keys |
+| `LICENSE_TRIAL_DAYS` | Free trial length in days (default 14) |
+| `LICENSE_GRACE_DAYS` | Grace period after a license expires (default 7) |
+| `LICENSE_SERVER_URL` | Optional hybrid check-in server; blank works fully offline (`run-pos.bat` defaults local runs to `http://127.0.0.1:8020`) |
+| `LICENSE_CHECKIN_HOURS` | Hours between optional check-ins (default 24) |
 | `ETIMS_ENABLED` | `true` to enable KRA eTIMS submission |
 | `KRA_PIN` | Your KRA PIN |
 | `VSCU_SERIAL` | VSCU device serial |
@@ -165,32 +175,42 @@ configure them in the app under **Settings → Business profile & branding**.
 
 ## 3. First Login and Setup Wizard
 
-### 3.1 Initialize the Admin Password
+### 3.1 Default Admin Login
 
-The app does **not** ship with a usable default password. After installation,
-run this on the machine that stores the database:
+Fresh installations, including the Windows installer and portable build, use the
+default login:
 
-```powershell
-php -c .\php-runtime.ini tools\reset_password.php --user=admin
+```text
+Username: admin
+Password: admin123
 ```
 
-The command generates a strong temporary password and prints it **once**. For the
-Windows installer, run the same command with the bundled PHP or use the reset
-utility included with the portable build.
+Existing installations are restored to this default login once on upgrade.
+**Change the password immediately after your first sign-in** (create your own
+administrator account or use the reset utility below) because the default is
+public.
 
-You can also choose your own password:
+To set a custom or recovered password from the machine that stores the database:
 
 ```powershell
 php -c .\php-runtime.ini tools\reset_password.php --user=admin --password="YourStrongPassword!"
 ```
 
-This clears login lockouts, signs out existing sessions, and writes an audit
-entry. Keep the password private and change it after first sign-in.
+Omitting `--password` generates a strong temporary password and prints it
+**once**:
+
+```powershell
+php -c .\php-runtime.ini tools\reset_password.php --user=admin
+```
+
+For the Windows installer, run the same command with the bundled PHP or use the
+reset utility included with the portable build. It clears login lockouts, signs
+out existing sessions, and writes an audit entry.
 
 ### 3.2 Sign In
 
 1. Open the app (`http://127.0.0.1:8000` or your domain).
-2. Enter username `admin` and the password from step 3.1.
+2. Enter username `admin` and password `admin123` (or the password you set).
 3. Click **Sign in**.
 
 ### 3.3 Setup Wizard
@@ -199,12 +219,15 @@ On the first admin sign-in, the **Set up your shop** wizard opens until setup is
 completed. It collects:
 
 - Company name, email, phone, location, tagline
-- Brand colour, logo path, receipt footer
+- Brand colour, logo path (or upload a logo image), receipt footer
 - First branch: name, location, phone
+- Optional license key (offline activation; can also be entered later in
+  **Settings → License**)
 
-Click **Save and finish** to complete setup. Click **Later** to skip for now —
+Click **Save and finish** to complete setup. Click **Later** to skip for now -
 the wizard returns on the next admin sign-in. You can edit all of these later in
-**Settings → Business profile & branding**.
+**Settings → Business profile & branding** (and manage the license under
+**Settings → License**).
 
 The product catalogue starts empty. Add products manually or import them from
 CSV (section 12.4).
@@ -259,6 +282,8 @@ Open **Sales** from the sidebar.
 - Click a product tile, or
 - Type in **Scan barcode or search SKU/name** and press Enter. USB barcode
   scanners work like a keyboard: click the search box, then scan.
+- Each cart line shows the product's image (or its initial when no image is
+  set) next to the product name and line total.
 - Adjust quantities and discounts in the cart.
 - Click **Clear** to empty the cart.
 
@@ -267,9 +292,10 @@ Open **Sales** from the sidebar.
 1. Choose a saved customer from the dropdown, or type a walk-in customer name.
 2. Choose a **payment method**:
    - **Cash** — enter amount paid; change is calculated automatically.
-   - **M-Pesa**, **Card**, **Bank**, **Mobile Money**, **Voucher** — recorded as
-     fully paid direct payments (confirm the payment on your side first).
-   - **Credit** — requires a saved customer; any unpaid remainder is added to
+   - **M-Pesa**, **Card**, **Cheque** - recorded as fully paid direct payments
+     (confirm the payment on your side first). Mobile Money and Voucher are no
+     longer listed; use M-Pesa for mobile payments and Cheque for bank payments.
+   - **Credit** - requires a saved customer; any unpaid remainder is added to
      that customer's credit balance.
 3. Optionally enter a discount (subject to your role's maximum discount).
 4. Click **Complete sale**.
@@ -300,7 +326,7 @@ The **Returns** panel (Admin/Manager) lets you:
 1. Enter a receipt number and click **Load receipt**.
 2. Pick the sale line and quantity to return (capped at the quantity sold).
 3. Add a reason and choose the **refund method** (`Cash`, `M-Pesa`, `Card`,
-   `Bank`, `Mobile Money`, `Voucher`, or `None` for exchanges).
+   `Cheque`, or `None` for exchanges).
 4. Click **Record return**.
 
 Returned units are restocked via a `RETURN` stock movement. Cash refunds reduce
@@ -330,8 +356,14 @@ Open **Products**.
 
 Fill in the **Add product** form:
 
-- SKU (required, unique), Barcode, Product name, Category, Brand
-- Image path, Barcode image path
+- SKU (required, unique; defaults to the next sequential code such as
+  `sku-0000001`, `sku-0000002`, ...), Barcode, Product name, Category, Brand
+- Category is chosen from the dropdown: General, Food & Beverages, Electronics,
+  Clothing, Pharmacy, Hardware, Stationery, Agriculture, Beauty, Other
+- Product image and barcode image: type a path or use **Upload** to pick an
+  image from your computer; a thumbnail preview appears after upload
+  (JPG, PNG, WebP, or GIF, maximum 2 MB). The path input, Upload button, and
+  preview stay inline in a compact field.
 - Warehouse, Branch
 - Buying price, Selling price (required)
 - VAT rate (required; `0.16` = 16%)
@@ -342,9 +374,11 @@ Click **Add product**.
 
 ### 6.2 Edit and Delete a Product (Admin/Manager)
 
-- **Edit** changes SKU, barcode, name, category, brand, warehouse, branch,
-  supplier, selling price, VAT rate, and reorder level. Buying price is shown
-  only to roles with cost-view permission.
+- **Edit** changes SKU, barcode, name, category, brand, product image, barcode
+  image, warehouse, branch, supplier, selling price, VAT rate, and reorder
+  level. Buying price is shown only to roles with cost-view permission. Older
+  products keep their existing category value even if it is not in the dropdown
+  list.
 - Stock quantity is **not** changed by Edit — use Restock.
 - Completed sales and quotations keep their original price snapshots.
 - **Delete** removes a product only if no sale, quotation, purchase order, or
@@ -390,7 +424,7 @@ Open **Customers & Suppliers** (Admin/Manager).
 Record a payment against a customer's credit balance:
 
 1. Select the customer.
-2. Enter the amount and channel (Cash, M-Pesa, Card, Bank, Mobile Money, Voucher).
+2. Enter the amount and channel (Cash, M-Pesa, Card, Cheque).
 3. Optionally add a reference and click **Record payment**.
 
 Payments reduce the balance and are allocated oldest-first across the customer's
@@ -462,6 +496,20 @@ Report sections include:
 - By-branch sales table
 - Receivables and ageing buckets
 - eTIMS compliance strip
+
+The **VAT Return** card at the top of Analytics follows the selected period:
+
+- **Taxable Sales (16%)** - completed sales total for the period
+- **Output VAT** - VAT extracted from completed sales
+- **Input VAT (Purchases)** - VAT portion of active purchase orders plus
+  `Stock Purchase` expenses and cash movements
+- **VAT Payable to KRA** - output VAT minus input VAT; when input VAT is higher
+  the return shows a carried-forward credit
+- **File by** - the 20th of the month after the period ends
+
+Click **Export CSV** on the card (or **VAT Return CSV** under Data Exports on the
+Admin page) to download the figures for the selected period. VAT Return export
+is available to Admins and Managers.
 
 Cost-derived figures (gross profit, gross margin, inventory at cost, potential
 margin) require the **cost-view** permission; otherwise they show as
@@ -549,11 +597,12 @@ descriptive fields and prices but never overwrite stock.
 
 ### 12.5 Data Exports
 
-Download current data as CSV: cash flow, analytics, quotations, customers,
-suppliers, and products. Analytics and cash-flow exports follow their selected
-report periods and include all matching records. Cost figures stay hidden for
-roles without cost-view permission. Spreadsheet-formula strings are escaped.
-Each export is audited.
+Download current data as CSV: cash flow, analytics, VAT Return, quotations,
+customers, suppliers, and products. Analytics, VAT Return, and cash-flow exports
+follow their selected report periods and include all matching records. Cost
+figures stay hidden for roles without cost-view permission. Spreadsheet-formula
+strings are escaped. Each export is audited. VAT Return export is restricted to
+Admins and Managers.
 
 ### 12.6 System Health and Audit History
 
@@ -604,8 +653,11 @@ and receipt footer. Changes apply immediately to the app shell, login screen,
 receipts, and quotation receipts without a restart.
 
 The default logo is `public/assets/dukani-logo.png` (web path
-`assets/dukani-logo.png`). Replace it with your own image of the same name or
-set a different logo path.
+`assets/dukani-logo.png`). Replace it with your own image of the same name, set
+a different logo path, or use **Upload** to upload a logo image (JPG, PNG,
+WebP, or GIF, maximum 2 MB). Uploaded images are saved under `public/uploads/`
+with generated filenames and a compact thumbnail preview shown inline in the
+form. The setup wizard and product edit forms use the same compact image field.
 
 ### 14.2 Sessions & Permissions (Admin)
 
@@ -613,7 +665,28 @@ Set the idle session timeout (5–1,440 minutes) and Manager/Employee permission
 void sales, view cost prices, delete records, and maximum discount percentage.
 Save to apply immediately.
 
-### 14.3 My Account
+### 14.3 License (Admin)
+
+**Settings → License** shows the current status, plan, customer, expiry (or
+trial end date), days left, and the machine ID. The status banner at the top of
+the workspace stays visible while the trial is active or the license is expired,
+in grace, invalid, revoked, or clock-tampered.
+
+New installations start with a 14-day trial. Admins can paste a license key in
+the License panel and click **Activate license**; **Remove license** clears it.
+Keys are verified offline against the app's embedded public key, so activation
+works without internet. A time-limited key keeps working during its grace
+period after expiry; a perpetual key has no expiry. Invalid keys, keys bound to
+another machine, revoked licenses, and an expired trial block regular actions
+with a license-required error, but the License panel, setup, and backup/restore
+screens remain reachable so the installation can be recovered.
+
+If `LICENSE_SERVER_URL` is configured, activating a key immediately checks in
+with the sales site so the admin dashboard marks the key as `active`.
+If the system clock is moved backwards significantly, the app enters the
+`clock_tampered` state; correct the clock and activate a valid key to clear it.
+
+### 14.4 My Account
 
 All signed-in users can view their account details here.
 
@@ -646,6 +719,27 @@ Omitting `--password` generates a temporary password and prints it once. The
 script clears login lockouts, bumps the session version, and writes an audit
 entry. It works without the web server or a session.
 
+### Issue a License Key
+
+Run these on the vendor/build machine only. `tools/keys/private.key` is the
+signing secret: keep it private, never commit it, and never copy it to a
+customer machine or package.
+
+```powershell
+# Only if no key pair exists yet
+php -c .\php-runtime.ini tools\make_license.php keygen
+
+# Perpetual one-time install key (omit --days)
+php -c .\php-runtime.ini tools\make_license.php issue --customer="Shop Name" --plan=standard
+
+# Time-limited key, optionally bound to the Machine ID from Settings -> License
+php -c .\php-runtime.ini tools\make_license.php issue --customer="Shop Name" --plan=standard --days=365 --pin=P000000000X --machine=<Machine ID>
+```
+
+Paste the printed key into **Settings → License** (or the setup wizard) on the
+customer machine. If you use `--machine`, copy the **Machine ID** exactly from
+the customer's License panel.
+
 ### Integrity Check
 
 ```powershell
@@ -659,6 +753,8 @@ A non-zero exit code means findings were recorded or the check could not run.
 ```powershell
 php -c .\php-runtime.ini tests\phase1_smoke.php
 php -c .\php-runtime.ini tests\restore_e2e.php
+php -c .\php-runtime.ini tests\license_states.php
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\license_gate_http_smoke.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run_http_smoke.ps1
 ```
 
@@ -747,9 +843,30 @@ Callback URL: `https://<domain>/callback.php`.
 
 ### 18.5 Licensing Status
 
-The site issues licence keys like `DKP-BIZ-XXXX-XXXX-XXXX` and stores them with
-the order, but the current POS build (1.3.x) does **not** enforce licence keys.
-Keys are a record of purchase, not a technical lock.
+The sales site admin (`admin.php`) includes a **Licence keys** manager.
+It can generate random keys for each tier (Starter, Business, Enterprise),
+individually or in batches, with optional customer details; check a full key's
+status; filter/search keys; mark a key active, revoke, restore or delete it; and
+export the key list as CSV. Site keys look like
+`DKP-BIZ-XXXXXX-XXXXXX-XXXXXX-XXXXXX.<signature>` and mix uppercase letters,
+digits and symbols at random. Each key is Ed25519-signed with the same private
+key as `tools/make_license.php`, so pasting it into the POS activation screen
+(**Settings → License**, the setup wizard, or the unlicensed banner) activates
+the tier offline. Paid orders issue a key automatically and register it as
+`issued`.
+
+Run `run-site-admin.bat` from the project root to start the local site on
+port 8020, create `site/.env` on first run, copy the admin token to the
+clipboard and open the admin page in the browser.
+
+The POS app enforces offline Ed25519 license keys, including both
+`tools/make_license.php` tokens (section 16) and signed site keys. When
+`LICENSE_SERVER_URL` is set, the POS app checks in on activation and while
+signed in; the matching key in the site admin switches to `active`
+automatically and the open dashboard refreshes itself. A key manually marked
+`revoked` is reported as revoked on the next check-in. `run-pos.bat` defaults
+local POS runs to `http://127.0.0.1:8020` unless `.env` overrides
+`LICENSE_SERVER_URL`.
 
 See `site/README.md` for full storefront deployment, customisation, and
 security notes.
@@ -790,14 +907,16 @@ Add `-BundlePhp` to include a local PHP runtime.
 
 Before going live:
 
-- [ ] Initialize the admin password with `tools/reset_password.php`; never use a
-      default or shared password.
+- [ ] Change the default `admin` / `admin123` password immediately after first
+      sign-in; never keep a default or shared password in production.
 - [ ] Use HTTPS for any hosted deployment.
 - [ ] Restrict file permissions; make only `data/` and `public/uploads/` writable.
 - [ ] Keep the database and `.env` outside web access (deny rules are included).
 - [ ] Set independent random `ADMIN_TOKEN` and `SITE_SECRET` (32+ characters) for
       `site/`, and turn off `demo` payment mode.
 - [ ] Keep backups, and store at least one copy off the machine.
+- [ ] Keep `tools/keys/private.key` off customer machines and out of packages;
+      activate a valid offline license key after the trial.
 - [ ] Review roles and permissions; restrict cost-view and delete rights.
 - [ ] Check **Admin → System health** and the audit log regularly.
 - [ ] Keep PHP updated and rotate passwords periodically.
@@ -818,6 +937,7 @@ session revalidation and regeneration, path-traversal protection in
 | Port 8000 is in use | Close the old server window, or let the Windows launcher pick another port (8000–8010). |
 | Page loads but API fails | Make sure you started the server with the root `router.php`, not `public/` directly. |
 | Login appears to do nothing | Clear browser cache/cookies; check that the system clock is correct; try another browser. |
+| Trial ended or license blocked | Activate a valid key in **Settings → License** (still reachable while unlicensed), or correct the system clock if it was moved backwards. |
 | Password reset not taking effect | Existing sessions are invalidated on reset — sign in again with the new password. |
 | Backup restore rejected | The file failed SQLite integrity or required-table validation. Use a known-good backup. |
 | Receipt printer does not print | Check the browser print dialog and default printer; allow pop-ups for the app. |
