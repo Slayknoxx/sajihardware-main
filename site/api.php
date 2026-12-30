@@ -56,6 +56,34 @@ try {
         json_response(['ok' => false, 'error' => 'Secure order access is not configured. Please contact us.'], 503);
     }
 
+    if ($action === 'license_checkin') {
+        if ($method !== 'POST') {
+            json_response(['ok' => false, 'error' => 'Method not allowed.'], 405);
+        }
+        if (!throttle('license_checkin', 240, 60)) {
+            json_response(['ok' => false, 'error' => 'Too many check-in attempts.'], 429);
+        }
+        $body = request_body();
+        $key = trim((string)($body['license_key'] ?? $body['key'] ?? ''));
+        $fingerprint = trim((string)($body['key_fingerprint'] ?? ''));
+        if ($key === '' && $fingerprint === '') {
+            json_response(['ok' => false, 'error' => 'Missing licence key.'], 422);
+        }
+        $row = license_key_checkin($key, $fingerprint);
+        if ($row === null) {
+            json_response(['ok' => false, 'error' => 'Licence key not found.'], 404);
+        }
+        $status = (string)$row['status'];
+        json_response([
+            'ok'           => true,
+            'status'       => $status,
+            'revoked'      => $status === 'revoked',
+            'expired'      => $status === 'expired',
+            'plan'         => (string)$row['plan_id'],
+            'activated_at' => $row['activated_at'],
+        ]);
+    }
+
     if ($action === 'checkout') {
         if ($method !== 'POST') {
             json_response(['ok' => false, 'error' => 'Method not allowed.'], 405);

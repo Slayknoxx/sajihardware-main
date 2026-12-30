@@ -29,9 +29,15 @@ if (Test-Path $stage) {
 }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
-$exclude = @('.git', '.opencode', 'dist', 'tests', 'tools', 'packaging', 'data', 'site', 'node_modules', '.env', '.env.example', 'php.ini', 'PHASES.MD')
+$exclude = @('.git', '.opencode', '.vscode', 'dist', 'tests', 'tools', 'packaging', 'data', 'site', 'docs', 'node_modules', '.env', '.env.example', 'php.ini', 'PHASES.MD', 'BACKLOG.md', 'php-conf.d', 'run-site-admin.bat')
 Get-ChildItem -Force $root | Where-Object { $exclude -notcontains $_.Name } | ForEach-Object {
     Copy-Item -Path $_.FullName -Destination $stage -Recurse -Force
+}
+
+# Never ship local uploaded product/branding images from the build machine.
+$stageUploads = Join-Path $stage 'public\uploads'
+if (Test-Path $stageUploads) {
+    Remove-Item -Recurse -Force $stageUploads
 }
 
 $toolsDir = Join-Path $stage 'tools'
@@ -115,6 +121,11 @@ Data is stored in the data folder next to this file. Back it up regularly.
 If port 8000 is already in use, the launcher automatically tries 8001-8010.
 To stop the server, run dukani-pos.exe --stop (or use the Start Menu shortcut
 "Stop Dukani POS Server" when installed).
+
+Licence check-in is optional and keeps working fully offline. To show key
+activation automatically in the sales-site admin, create a file named .env
+next to dukani-pos.exe containing:
+LICENSE_SERVER_URL=https://your-sales-site.example
 
 A one-click Windows installer (Dukani-POS-$version-setup.exe) is built from this
 same folder by packaging\build-installer.ps1.

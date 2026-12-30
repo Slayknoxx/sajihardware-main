@@ -654,6 +654,95 @@ function analytics_compliance(array $bounds): array
 }
 
 /**
+ * Calculate the VAT Return figures for a reporting period.
+ *
+ * Sales totals are VAT-inclusive, so Taxable Sales is the gross completed-sales
+ * total and Output VAT is the VAT already extracted at checkout. Input VAT is
+ * the VAT portion of purchases recorded in the period: active purchase orders
+ * plus Stock Purchase expenses (both recorded VAT-inclusive by default).
+ *
+ * The filing deadline is the 20th of the month after the period ends.
+ *
+ * @param array  $bounds UTC start/end bounds from analytics_period().
+ * @param string $periodEnd Local end date (YYYY-MM-DD).
+ * @return array<string, mixed> Minor-unit money values plus date metadata.
+ */
+function vat_return_calculate(array $bounds, string $periodEnd): array
+{
+    $pdo = db();
+
+    $sales = $pdo->prepare(
+        "SELECT COALESCE(SUM(total),0) AS taxable_sales,
+                COALESCE(SUM(vat_amount),0) AS output_vat
+         FROM sales
+         WHERE status='COMPLETED' AND created_at BETWEEN ? AND ?"
+    );
+    $sales->execute([$bounds['start'], $bounds['end']]);
+    $salesRow = $sales->fetch() ?: ['taxable_sales' => 0, 'output_vat' => 0];
+
+    $purchaseOrders = $pdo->prepare(
+        "SELECT COALESCE(SUM(total),0)
+         FROM purchase_orders
+         WHERE status NOT IN ('CANCELLED','DRAFT')
+           AND created_at BETWEEN ? AND ?"
+    );
+    $purchaseOrders->execute([$bounds['start'], $bounds['end']]);
+    $purchaseOrdersTotal = (int)$purchaseOrders->fetchColumn();
+
+    $purchaseExpenses = $pdo->prepare(
+        "SELECT COALESCE(SUM(amount),0)
+         FROM (
+             SELECT amount FROM expenses
+             WHERE LOWER(TRIM(category)) = 'stock purchase'
+               AND created_at BETWEEN ? AND ?
+             UNION ALL
+             SELECT amount FROM cash_transactions
+             WHERE type = 'EXPENSE'
+               AND LOWER(TRIM(category)) = 'stock purchase'
+               AND created_at BETWEEN ? AND ?
+         )"
+    );
+    $purchaseExpenses->execute([$bounds['start'], $bounds['end'], $bounds['start'], $bounds['end']]);
+    $stockPurchaseExpenses = (int)$purchaseExpenses->fetchColumn();
+
+    $purchasesTotal = $purchaseOrdersTotal + $stockPurchaseExpenses;
+    $inputVat = (int)round($purchasesTotal * VAT_RATE / (1 + VAT_RATE), 0, PHP_ROUND_HALF_UP);
+
+    $taxableSales = (int)$salesRow['taxable_sales'];
+    $outputVat = (int)$salesRow['output_vat'];
+    $vatPayable = max(0, $outputVat - $inputVat);
+    $vatCredit = max(0, $inputVat - $outputVat);
+
+    $timezone = analytics_timezone();
+    $endDate = DateTimeImmutable::createFromFormat('!Y-m-d', $periodEnd, $timezone);
+    if (!$endDate instanceof DateTimeImmutable) {
+        $endDate = new DateTimeImmutable($periodEnd, $timezone);
+    }
+    $nextMonth = $endDate->modify('first day of next month');
+    $dueDate = $nextMonth->setDate(
+        (int)$nextMonth->format('Y'),
+        (int)$nextMonth->format('n'),
+        20
+    );
+
+    return [
+        'taxable_sales' => $taxableSales,
+        'output_vat' => $outputVat,
+        'input_vat' => $inputVat,
+        'vat_payable' => $vatPayable,
+        'vat_credit' => $vatCredit,
+        'purchases_total' => $purchasesTotal,
+        'purchase_orders_total' => $purchaseOrdersTotal,
+        'stock_purchase_expenses' => $stockPurchaseExpenses,
+        'rate' => VAT_RATE,
+        'period_end' => $endDate->format('Y-m-d'),
+        'due_date' => $dueDate->format('Y-m-d'),
+        'due_date_label' => $dueDate->format('j M Y'),
+        'file_by' => 'File by: ' . $dueDate->format('j M Y'),
+    ];
+}
+
+/**
  * Build the full analytics payload for the requested period.
  *
  * @param array $user  Authenticated user (role drives cost visibility).
@@ -769,5 +858,6 @@ function analytics_report(array $user, array $input): array
         'returns' => returns_totals($period['bounds']),
         'receivables' => receivables_summary(),
         'compliance' => analytics_compliance($period['bounds']),
+        'vat_return' => vat_return_calculate($period['bounds'], $period['end']),
     ];
 }

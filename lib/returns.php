@@ -56,10 +56,14 @@ function return_record(array $user, array $input): array
         }
 
         // Default the refund to the way the customer paid. Credit sales never
-        // took money in, so they default to no refund.
+        // took money in, so they default to no refund. Legacy Bank and Mobile
+        // Money sales map to their current equivalents.
         if ($refundMethod === '') {
             $saleMethod = (string)($sale['payment_method'] ?? '');
-            $refundMethod = in_array($saleMethod, REFUND_METHODS, true) ? $saleMethod : 'None';
+            $legacyRefundMethods = ['Bank' => 'Cheque', 'Mobile Money' => 'M-Pesa'];
+            $refundMethod = in_array($saleMethod, REFUND_METHODS, true)
+                ? $saleMethod
+                : ($legacyRefundMethods[$saleMethod] ?? 'None');
         }
 
         $itemStmt = $pdo->prepare('SELECT id, sale_id, product_id, product_name, quantity, unit_price FROM sale_items WHERE id = ?');

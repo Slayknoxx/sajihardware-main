@@ -33,19 +33,36 @@ try {
     $me = Invoke-RestMethod -Uri "${base}?action=me" -SessionVariable session
     Assert 'me returns csrf token' ([bool]$me.csrf)
     Assert 'me returns version' ([bool]$me.version)
+    Assert 'me returns license status' ([bool]$me.license.state -and $null -ne $me.license.valid)
 
     # 3. Login (exempt from CSRF) and read the returned token
     $loginBody = @{ username = 'admin'; password = 'admin123' } | ConvertTo-Json
     $login = Invoke-RestMethod -Uri "${base}?action=login" -Method Post -Body $loginBody -ContentType 'application/json' -WebSession $session
     Assert 'login returns user' ([bool]$login.user.id)
     Assert 'login returns csrf token' ([bool]$login.csrf)
+    Assert 'login returns license status' ([bool]$login.license.state -and $null -ne $login.license.valid)
     $csrf = $login.csrf
     $headers = @{ 'X-CSRF-Token' = $csrf }
 
-    # 4. Mutating request without CSRF must be rejected
+    # 3b. License status endpoint and invalid-key rejection
+    $licenseStatus = Invoke-RestMethod -Uri "${base}?action=license_status" -WebSession $session -Headers $headers
+    Assert 'license_status endpoint responds' ([bool]$licenseStatus.license.state -and [bool]$licenseStatus.version)
+    $badLicenseStatus = 0
+    try {
+        Invoke-WebRequest -Uri "${base}?action=license_activate" -Method Post -Body (@{ key = 'not-a-license' } | ConvertTo-Json) -ContentType 'application/json' -WebSession $session -Headers $headers -UseBasicParsing | Out-Null
+        $badLicenseStatus = 200
+    } catch {
+        $badLicenseStatus = [int]$_.Exception.Response.StatusCode
+    }
+    Assert 'license_activate rejects a malformed key' ($badLicenseStatus -eq 400) "status=$badLicenseStatus"
+
+    # 4. Mutating request without CSRF must be rejected. Use a separate session
+    # because -Headers on the main WebRequestSession can persist in PowerShell.
+    $noCsrfSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+    Invoke-RestMethod -Uri "${base}?action=login" -Method Post -Body $loginBody -ContentType 'application/json' -WebSession $noCsrfSession | Out-Null
     $noCsrfStatus = 0
     try {
-        Invoke-WebRequest -Uri "${base}?action=dashboard" -Method Post -Body '{}' -ContentType 'application/json' -WebSession $session -UseBasicParsing | Out-Null
+        Invoke-WebRequest -Uri "${base}?action=dashboard" -Method Post -Body '{}' -ContentType 'application/json' -WebSession $noCsrfSession -UseBasicParsing | Out-Null
         $noCsrfStatus = 200
     } catch {
         $noCsrfStatus = [int]$_.Exception.Response.StatusCode
@@ -135,6 +152,15 @@ try {
         $initialLogin = Invoke-RestMethod -Uri "${base}?action=login" -Method Post -Body $initialLoginBody -ContentType 'application/json' -WebSession $resetSession
         Assert 'reset test user can sign in directly' ($initialLogin.user.username -eq $resetUsername)
 
+        $employeeLicenseStatus = 0
+        try {
+            Invoke-WebRequest -Uri "${base}?action=license_activate" -Method Post -Body (@{ key = 'not-a-license' } | ConvertTo-Json) -ContentType 'application/json' -WebSession $resetSession -Headers @{ 'X-CSRF-Token' = $initialLogin.csrf } -UseBasicParsing | Out-Null
+            $employeeLicenseStatus = 200
+        } catch {
+            $employeeLicenseStatus = [int]$_.Exception.Response.StatusCode
+        }
+        Assert 'employees cannot activate a license' ($employeeLicenseStatus -eq 403) "status=$employeeLicenseStatus"
+
         $reset = Invoke-RestMethod -Uri "${base}?action=reset_user_password" -Method Post -Body (@{ id = $resetUserId } | ConvertTo-Json) -ContentType 'application/json' -WebSession $session -Headers $headers
         Assert 'password reset returns a temporary password' ($reset.temporary_password.Length -ge 10)
         $afterReset = Invoke-RestMethod -Uri "${base}?action=me" -WebSession $resetSession
@@ -164,6 +190,80 @@ try {
         }
     }
     Assert 'repeated failed logins are throttled' ($throttleStatus -eq 429) "status=$throttleStatus"
+
+    # 17. VAT Return CSV export and image upload endpoint
+    $vatExport = Invoke-WebRequest -Uri "${base}?action=export_csv&type=vat_return&period=mtd" -WebSession $session -Headers $headers -UseBasicParsing
+    Assert 'VAT Return CSV export returns the card rows' ($vatExport.StatusCode -eq 200 -and $vatExport.Content -match 'Taxable Sales \(16%\)' -and $vatExport.Content -match 'VAT Payable to KRA')
+
+    Add-Type -AssemblyName System.Net.Http
+    $tmpPng = Join-Path $env:TEMP ('dukani-smoke-' + [guid]::NewGuid().ToString('N') + '.png')
+    $pngBytes = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
+    [System.IO.File]::WriteAllBytes($tmpPng, $pngBytes)
+    $uploadedFsPath = $null
+    try {
+        $handler = New-Object System.Net.Http.HttpClientHandler
+        $handler.CookieContainer = $session.Cookies
+        $client = New-Object System.Net.Http.HttpClient($handler)
+        $form = New-Object System.Net.Http.MultipartFormDataContent
+        $fileContent = New-Object System.Net.Http.ByteArrayContent(,$pngBytes)
+        $fileContent.Headers.ContentType = [System.Net.Http.Headers.MediaTypeHeaderValue]::Parse('image/png')
+        $form.Add($fileContent, 'file', 'smoke.png')
+        $form.Add((New-Object System.Net.Http.StringContent('products')), 'folder')
+        $uploadRequest = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, "${base}?action=upload_image")
+        $uploadRequest.Content = $form
+        $uploadRequest.Headers.Add('X-CSRF-Token', $csrf)
+        $uploadResponse = $client.SendAsync($uploadRequest).Result
+        $uploadBody = $uploadResponse.Content.ReadAsStringAsync().Result
+        Assert 'image upload endpoint accepts a PNG' ($uploadResponse.IsSuccessStatusCode -and $uploadBody -match '"path":\s*"uploads\\/products\\/') "body=$uploadBody"
+        if ($uploadBody -match '"path":\s*"(uploads\\/products\\/[^"]+)"') {
+            $uploadedPath = $Matches[1] -replace '\\/', '/'
+            $uploadedFsPath = Join-Path $root (($uploadedPath -replace '/', '\') -replace '^', 'public\')
+            $photo = Invoke-WebRequest -Uri ("http://127.0.0.1:8011/" + $uploadedPath) -UseBasicParsing
+            Assert 'uploaded image is served by the router' ($photo.StatusCode -eq 200 -and $photo.Headers['Content-Type'] -match 'image/png')
+        }
+        $badForm = New-Object System.Net.Http.MultipartFormDataContent
+        $badContent = New-Object System.Net.Http.ByteArrayContent(,[System.Text.Encoding]::UTF8.GetBytes('not an image'))
+        $badForm.Add($badContent, 'file', 'evil.png')
+        $badForm.Add((New-Object System.Net.Http.StringContent('products')), 'folder')
+        $badRequest = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, "${base}?action=upload_image")
+        $badRequest.Content = $badForm
+        $badRequest.Headers.Add('X-CSRF-Token', $csrf)
+        $badResponse = $client.SendAsync($badRequest).Result
+        Assert 'upload endpoint rejects a non-image' ([int]$badResponse.StatusCode -eq 400) "status=$([int]$badResponse.StatusCode)"
+        $client.Dispose()
+    } finally {
+        Remove-Item -LiteralPath $tmpPng -ErrorAction SilentlyContinue
+        if ($uploadedFsPath -and (Test-Path -LiteralPath $uploadedFsPath)) {
+            Remove-Item -LiteralPath $uploadedFsPath -Force -ErrorAction SilentlyContinue
+            $uploadDir = Split-Path -Parent $uploadedFsPath
+            if ((Test-Path -LiteralPath $uploadDir) -and -not (Get-ChildItem -LiteralPath $uploadDir -Force)) {
+                Remove-Item -LiteralPath $uploadDir -Force -ErrorAction SilentlyContinue
+            }
+            $uploadsRoot = Join-Path $root 'public\uploads'
+            if ((Test-Path -LiteralPath $uploadsRoot) -and -not (Get-ChildItem -LiteralPath $uploadsRoot -Force)) {
+                Remove-Item -LiteralPath $uploadsRoot -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    # 18. Launcher runtime signals (only recorded while the supervisor flag exists)
+    $runtimeDir = Join-Path $root 'data\logs'
+    $superviseFlag = Join-Path $runtimeDir 'runtime.supervise'
+    $heartbeatFile = Join-Path $runtimeDir 'runtime.heartbeat'
+    $goodbyeFile = Join-Path $runtimeDir 'runtime.goodbye'
+    Remove-Item -LiteralPath $superviseFlag,$heartbeatFile,$goodbyeFile -Force -ErrorAction SilentlyContinue
+    try {
+        $noSignal = Invoke-RestMethod -Uri "${base}?action=heartbeat" -UseBasicParsing
+        Assert 'heartbeat is ignored without the supervisor flag' ($noSignal.ok -and -not (Test-Path -LiteralPath $heartbeatFile))
+        New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
+        Set-Content -LiteralPath $superviseFlag -Value '1' -NoNewline
+        $beat = Invoke-RestMethod -Uri "${base}?action=heartbeat" -UseBasicParsing
+        Assert 'heartbeat writes a timestamp while supervised' ($beat.ok -and (Test-Path -LiteralPath $heartbeatFile) -and ((Get-Content -LiteralPath $heartbeatFile -Raw) -match '^\d+\.\d+$'))
+        $bye = Invoke-RestMethod -Uri "${base}?action=goodbye" -UseBasicParsing
+        Assert 'goodbye writes a timestamp while supervised' ($bye.ok -and (Test-Path -LiteralPath $goodbyeFile) -and ((Get-Content -LiteralPath $goodbyeFile -Raw) -match '^\d+\.\d+$'))
+    } finally {
+        Remove-Item -LiteralPath $superviseFlag,$heartbeatFile,$goodbyeFile -Force -ErrorAction SilentlyContinue
+    }
 }
 finally {
     # Always leave the documented default login in place.

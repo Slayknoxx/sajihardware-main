@@ -457,7 +457,8 @@ try {
     shift_close($westMgr, ['cash_declared' => '0']);
 
     // ── G7: payment methods ──────────────────────────────────────────────────
-    check('G7 method list carries the new channels', PAYMENT_METHODS === ['Cash', 'M-Pesa', 'Card', 'Bank', 'Mobile Money', 'Voucher', 'Credit'], json_encode(PAYMENT_METHODS));
+    check('G7 method list carries the new channels', PAYMENT_METHODS === ['Cash', 'M-Pesa', 'Card', 'Cheque', 'Credit'], json_encode(PAYMENT_METHODS));
+    check('G7 refund methods drop Mobile Money/Voucher and use Cheque', REFUND_METHODS === ['Cash', 'M-Pesa', 'Card', 'Cheque', 'None'], json_encode(REFUND_METHODS));
     check('G7 checkout validates against the shared list', str_contains($api, 'in_array($paymentMethod, PAYMENT_METHODS, true)'), 'allow-list missing');
     check('G7 conversion no longer excludes M-Pesa', !str_contains($api, '|| $paymentMethod === \'M-Pesa\''), 'M-Pesa guard still present');
     check('G7 non-cash direct methods are fully paid', str_contains($api, 'elseif ($paymentMethod === \'Credit\')'), 'paid-logic missing');

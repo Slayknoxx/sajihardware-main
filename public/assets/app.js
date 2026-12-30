@@ -1,14 +1,69 @@
 let csrfToken = '';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const api = (action, data, method = 'POST') => fetch(`../api.php?action=${action}`, {method, headers:{'Content-Type':'application/json', ...(csrfToken ? {'X-CSRF-Token':csrfToken} : {})}, body:data ? JSON.stringify(data) : undefined}).then(async r=>{const j=await r.json(); if(!r.ok){const error=new Error(j.error||'Request failed'); error.code=j.code; throw error;} return j});
-const state = {user:null, permissions:{}, pages:[], products:[], cart:[], page:'dashboard', company:null, setupCompleted:true, checkoutKey:null, checkoutPayload:null, auditPage:1, people:{customers:[],suppliers:[]}, cashEntries:[], staff:{employees:[],branches:[]}, customerOptions:[], returnSale:null, poLines:[]};
-const PAYMENT_METHODS = ['Cash', 'M-Pesa', 'Card', 'Bank', 'Mobile Money', 'Voucher', 'Credit'];
+const api = (action, data, method = 'POST') => fetch(`../api.php?action=${action}`, {method, headers:{'Content-Type':'application/json', ...(csrfToken ? {'X-CSRF-Token':csrfToken} : {})}, body:data ? JSON.stringify(data) : undefined}).then(async r=>{const j=await r.json(); if(!r.ok){const error=new Error(j.error||'Request failed'); error.code=j.code; error.license=j.license; throw error;} return j});
+const state = {user:null, permissions:{}, pages:[], products:[], cart:[], page:'dashboard', license:null, company:null, setupCompleted:true, checkoutKey:null, checkoutPayload:null, auditPage:1, people:{customers:[],suppliers:[]}, cashEntries:[], staff:{employees:[],branches:[]}, customerOptions:[], returnSale:null, poLines:[]};
+const PAYMENT_METHODS = ['Cash', 'M-Pesa', 'Card', 'Cheque', 'Credit'];
 const money = n => `KES ${Number(n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}`;
 const receiptDate = d => new Date(d).toLocaleString('en-KE',{dateStyle:'medium',timeStyle:'short'});
 const toast = msg => {const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2600)};
 const qs = s => document.querySelector(s);
 const qsa = s => [...document.querySelectorAll(s)];
 const formData = f => Object.fromEntries(new FormData(f).entries());
+function setCategoryValue(select, value){
+  if (!select) return;
+  const category = String(value || '');
+  [...select.querySelectorAll('option[data-legacy-category]')].forEach(option => option.remove());
+  if (category && ![...select.options].some(option => option.value === category)) {
+    const legacy = new Option(category, category, false, true);
+    legacy.dataset.legacyCategory = '1';
+    select.add(legacy);
+  }
+  select.value = category;
+}
+function syncImagePreview(pathInputId, previewId){
+  const input = typeof pathInputId === 'string' ? qs('#' + pathInputId) : pathInputId;
+  const preview = typeof previewId === 'string' ? qs('#' + previewId) : qs(previewId);
+  if (!preview) return;
+  const value = (input?.value || '').trim();
+  if (value) {
+    preview.src = value;
+    preview.classList.remove('hidden');
+  } else {
+    preview.removeAttribute('src');
+    preview.classList.add('hidden');
+  }
+}
+function syncImageFieldPair(targetId, previewId){
+  syncImagePreview(targetId, previewId);
+  const fileInput = qsa('input[type="file"][data-image-target]').find(input => input.dataset.imageTarget === targetId);
+  if (fileInput) fileInput.value = '';
+}
+async function uploadImageFile(fileInput){
+  const file = fileInput.files && fileInput.files[0];
+  if (!file) return;
+  const folder = fileInput.dataset.imageFolder || 'general';
+  const target = qs('#' + fileInput.dataset.imageTarget);
+  const preview = qs('#' + fileInput.dataset.imagePreview);
+  const body = new FormData();
+  body.append('file', file);
+  body.append('folder', folder);
+  const response = await fetch('../api.php?action=upload_image', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: csrfToken ? {'X-CSRF-Token': csrfToken} : {},
+    body,
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || 'Image upload failed');
+  const path = result.path || result.url || '';
+  if (target) target.value = path;
+  if (preview) {
+    preview.src = path;
+    preview.classList.toggle('hidden', !path);
+  }
+  fileInput.value = '';
+  toast('Image uploaded');
+}
 let healthTimer = null;
 
 const pages = [
@@ -49,6 +104,7 @@ async function boot(){
   try {
     const me = await api('me', null, 'GET');
     csrfToken = me.csrf || csrfToken;
+    state.license = me.license || null;
     state.company = me.company || state.company;
     state.setupCompleted = me.setup_completed !== false;
     state.permissions = me.permissions || {};
@@ -110,7 +166,7 @@ function showApp(){
   qs('#userPill').textContent = `${state.user.full_name || state.user.username} · ${state.user.role}`;
   applyBranding();
   applyRoleVisibility();
-  renderNav(); openPage(defaultPage()).catch(err=>toast(err.message));
+  renderNav(); renderLicenseBanner(); openPage(defaultPage()).catch(err=>toast(err.message));
 }
 function applyBranding(){
   const c = state.company;
@@ -128,6 +184,35 @@ function maybeShowSetup(){
   if (state.setupCompleted || state.user?.role !== 'ADMIN') return;
   const modal = qs('#setupWizard');
   if (modal) modal.classList.remove('hidden');
+}
+function renderLicenseBanner(){
+  const banner = qs('#licenseBanner');
+  if (!banner) return;
+  const l = state.license;
+  if (!l || l.state === 'active') { banner.classList.add('hidden'); return; }
+  let text = l.message || '';
+  let danger = false;
+  if (l.state === 'trial') {
+    text = `Free trial: ${l.days_left} day${l.days_left === 1 ? '' : 's'} left. Activate a license from Settings.`;
+  } else if (l.state === 'grace') {
+    text = `License expired: ${l.days_left} day${l.days_left === 1 ? '' : 's'} of grace remaining. Renew from Settings.`;
+    danger = true;
+  } else if (l.state === 'expired') {
+    text = 'Your license has expired. Enter a renewed key from Settings.';
+    danger = true;
+  } else if (l.state === 'trial_expired') {
+    text = 'Your free trial has ended. Enter a license key from Settings to continue.';
+    danger = true;
+  } else if (l.state === 'revoked' || l.state === 'invalid') {
+    text = l.message || 'This installation is not licensed.';
+    danger = true;
+  } else if (l.state === 'clock_tampered') {
+    text = l.message || 'The system clock appears to have been moved backwards. Correct the date and time, then enter a valid license key.';
+    danger = true;
+  }
+  banner.textContent = text;
+  banner.classList.toggle('danger', danger);
+  banner.classList.remove('hidden');
 }
 function allowedPages(){
   if (state.pages?.length) return state.pages;
@@ -411,7 +496,7 @@ function renderHeldSales(rows){
 async function resumeHeldSale(id){
   try {
     const held = await api('resume_hold', {id});
-    state.cart = held.cart.map(item => ({id:+item.id, name:item.name, price:+item.price, qty:+item.qty}));
+    state.cart = held.cart.map(item => ({id:+item.id, name:item.name, price:+item.price, qty:+item.qty, image_path:item.image_path || ''}));
     qs('#customerName').value = held.customer_name || 'Walk-in Customer';
     renderCart();
     await loadSales();
@@ -428,15 +513,33 @@ function renderProducts(){
 }
 function addToCart(id){
   const p=state.products.find(x=>+x.id===id); if(!p || +p.quantity<1) return toast('No stock available');
-  const line=state.cart.find(x=>x.id===id); line ? line.qty++ : state.cart.push({id, name:p.name, price:+p.selling_price, qty:1});
+  const line=state.cart.find(x=>x.id===id); line ? line.qty++ : state.cart.push({id, name:p.name, price:+p.selling_price, qty:1, image_path:p.image_path || ''});
   renderCart();
+}
+function cartProductImage(item){
+  const product=state.products.find(p=>+p.id===+item.id);
+  const path=String((product && product.image_path) || item.image_path || '').trim();
+  return path.replace(/\\/g,'/');
+}
+function cartProductThumb(item){
+  const image=cartProductImage(item);
+  const initial=esc((String(item.name||'').trim().charAt(0)||'?').toUpperCase());
+  const thumb=image
+    ? `<img class="cart-line-image" src="${esc(image)}" alt="${esc(item.name)}" loading="lazy"><span class="cart-line-placeholder hidden" aria-hidden="true">${initial}</span>`
+    : `<span class="cart-line-placeholder" aria-hidden="true">${initial}</span>`;
+  return `<span class="cart-line-thumb">${thumb}</span>`;
 }
 function renderCart(){
   const paymentMethod = qs('#paymentMethod').value;
   const creditHint = qs('#creditHint');
   if (creditHint) creditHint.classList.toggle('hidden', paymentMethod !== 'Credit');
 
-  qs('#cartLines').innerHTML = state.cart.length ? state.cart.map(x=>`<div class="cart-line"><div><b>${esc(x.name)}</b><small>${money(x.price*x.qty)}</small></div><input type="number" min="1" value="${esc(x.qty)}" data-qty="${x.id}"><button data-remove="${x.id}">×</button></div>`).join('') : '<p class="muted">Scan or tap products to add them.</p>';
+  qs('#cartLines').innerHTML = state.cart.length ? state.cart.map(x=>`<div class="cart-line"><div class="cart-line-info">${cartProductThumb(x)}<div class="cart-line-text"><b>${esc(x.name)}</b><small>${money(x.price*x.qty)}</small></div></div><input type="number" min="1" value="${esc(x.qty)}" data-qty="${x.id}"><button data-remove="${x.id}">×</button></div>`).join('') : '<p class="muted">Scan or tap products to add them.</p>';
+  qsa('#cartLines .cart-line-image').forEach(img=>{
+    const fallback=()=>{img.classList.add('hidden');const placeholder=img.nextElementSibling;if(placeholder) placeholder.classList.remove('hidden');};
+    img.addEventListener('error',fallback);
+    if(img.complete && img.naturalWidth===0) fallback();
+  });
   qsa('[data-qty]').forEach(i=>i.onchange=()=>{state.cart.find(x=>x.id===+i.dataset.qty).qty=Math.max(1,+i.value);renderCart()});
   qsa('[data-remove]').forEach(b=>b.onclick=()=>{state.cart=state.cart.filter(x=>x.id!==+b.dataset.remove);renderCart()});
   const subtotal=state.cart.reduce((s,x)=>s+x.price*x.qty,0), discount=+qs('#discount').value||0, total=Math.max(0,subtotal-discount), paid=+qs('#amountPaid').value||total, change = paymentMethod === 'Cash' ? Math.max(0, paid-total) : 0;
@@ -517,8 +620,25 @@ async function printReceipt(id){
     </div>`;
   document.body.appendChild(div); window.print(); div.remove();
 }
+function nextProductSku(products = state.products){
+  let highest = 0;
+  (products || []).forEach(product => {
+    const match = /^sku-(\d+)$/i.exec(String(product.sku || '').trim());
+    if (match) highest = Math.max(highest, Number(match[1]));
+  });
+  return `sku-${String(highest + 1).padStart(7, '0')}`;
+}
+function syncProductSkuDefault(nextSku){
+  const input = qs('#productSku');
+  if (!input) return;
+  const current = input.value.trim();
+  if (!current || /^sku-\d+$/i.test(current)) {
+    input.value = nextSku || nextProductSku();
+  }
+}
 async function loadProducts(){
-  const rows=(await api('list&table=products', null, 'GET')).rows;
+  const result = await api('list&table=products', null, 'GET');
+  const rows = result.rows;
   state.products = rows;
   qs('#productsTable').innerHTML=renderProductTable(rows);
   const canManageProducts = ['ADMIN','MANAGER'].includes(state.user?.role);
@@ -529,6 +649,7 @@ async function loadProducts(){
   qsa('[data-edit-product]').forEach(button => button.onclick = () => openProductEditor(+button.dataset.editProduct));
   qsa('[data-delete-product]').forEach(button => button.onclick = () => deleteProduct(+button.dataset.deleteProduct));
   if (canManageProducts) {
+    syncProductSkuDefault(result.next_sku);
     const suppliers=(await api('list&table=suppliers', null, 'GET')).rows;
     qs('#productSupplier').innerHTML='<option value="">Supplier (optional)</option>'+suppliers.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
     qs('#productEditSupplier').innerHTML='<option value="">Unassigned</option>'+suppliers.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
@@ -717,8 +838,12 @@ function openProductEditor(id){
   form.elements['sku'].value = product.sku || '';
   form.elements['barcode'].value = product.barcode || '';
   form.elements['name'].value = product.name || '';
-  form.elements['category'].value = product.category || '';
+  setCategoryValue(form.elements['category'], product.category || '');
   form.elements['brand'].value = product.brand || '';
+  if (form.elements['image_path']) form.elements['image_path'].value = product.image_path || '';
+  if (form.elements['barcode_image_path']) form.elements['barcode_image_path'].value = product.barcode_image_path || '';
+  syncImageFieldPair('productEditImagePath', 'productEditImagePreview');
+  syncImageFieldPair('productEditBarcodeImagePath', 'productEditBarcodeImagePreview');
   form.elements['warehouse'].value = product.warehouse || 'Main';
   form.elements['branch'].value = product.branch || 'Main';
   form.elements['supplier_id'].value = product.supplier_id ?? '';
@@ -1218,6 +1343,14 @@ function renderAnalytics(d){
   qs('#analyticsStart').value = period.start;
   qs('#analyticsEnd').value = period.end;
 
+  const vat = d.vat_return || {};
+  if (qs('#vatReturnPeriod')) qs('#vatReturnPeriod').textContent = `${period.key === 'custom' ? period.label : `${period.label} · ${analyticsDate(period.start)} – ${analyticsDate(period.end)}`}`;
+  if (qs('#vatTaxableSales')) qs('#vatTaxableSales').textContent = money(vat.taxable_sales);
+  if (qs('#vatOutputVat')) qs('#vatOutputVat').textContent = money(vat.output_vat);
+  if (qs('#vatInputVat')) qs('#vatInputVat').textContent = money(vat.input_vat);
+  if (qs('#vatPayable')) qs('#vatPayable').textContent = money(vat.vat_payable);
+  if (qs('#vatFileBy')) qs('#vatFileBy').textContent = vat.file_by || `File by: ${vat.due_date_label || ''}`;
+
   const sections = [];
 
   sections.push(`<section class="panel analytics-section">
@@ -1449,8 +1582,12 @@ async function adminLoadProduct(){
   form.elements['sku'].value = p.sku || '';
   form.elements['barcode'].value = p.barcode || '';
   form.elements['name'].value = p.name || '';
-  form.elements['category'].value = p.category || '';
+  setCategoryValue(form.elements['category'], p.category || '');
   form.elements['brand'].value = p.brand || '';
+  if (form.elements['image_path']) form.elements['image_path'].value = p.image_path || '';
+  if (form.elements['barcode_image_path']) form.elements['barcode_image_path'].value = p.barcode_image_path || '';
+  syncImageFieldPair('adminProductImagePath', 'adminProductImagePreview');
+  syncImageFieldPair('adminProductBarcodeImagePath', 'adminProductBarcodeImagePreview');
   form.elements['warehouse'].value = p.warehouse || 'Main';
   form.elements['branch'].value = p.branch || 'Main';
   form.elements['supplier_id'].value = p.supplier_id ?? '';
@@ -1500,7 +1637,7 @@ async function adminSaveSupplier(form){
 }
 async function downloadCsv(type){
   const params = new URLSearchParams({action:'export_csv', type});
-  if(type === 'analytics'){
+  if(type === 'analytics' || type === 'vat_return'){
     params.set('period', analyticsState.period);
     params.set('start', analyticsState.start);
     params.set('end', analyticsState.end);
@@ -1706,6 +1843,9 @@ async function deleteBackup(file){
 async function loadSettings(){
   const isAdmin = state.user?.role === 'ADMIN';
   qsa('.admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin));
+  qs('#activateLicenseBtn')?.classList.toggle('hidden', !isAdmin);
+  qs('#deactivateLicenseBtn')?.classList.toggle('hidden', !isAdmin);
+  qs('#licenseKeyInput')?.classList.toggle('hidden', !isAdmin);
   if (isAdmin) {
     const config = await api('admin_settings', null, 'GET');
     qs('#sessionTimeoutMinutes').value = config.session_timeout_minutes;
@@ -1718,6 +1858,36 @@ async function loadSettings(){
       qs(`#${prefix}DiscountLimit`).value = permissions.discount_max_percent;
     }
   }
+  renderLicensePanel();
+  try {
+    const r = await api('license_status', null, 'GET');
+    state.license = r.license || state.license;
+  } catch (error) { /* keep last known status */ }
+  renderLicensePanel();
+  renderLicenseBanner();
+}
+function renderLicensePanel(){
+  const target = qs('#licenseStatus');
+  if (!target) return;
+  const l = state.license;
+  if (!l) { target.innerHTML = '<span class="muted">License status unavailable.</span>'; return; }
+  let expires = '—';
+  if (l.expires_at) expires = receiptDate(l.expires_at);
+  else if (l.state === 'trial' || l.state === 'trial_expired') {
+    expires = l.trial_ends_at ? `Trial ends ${receiptDate(l.trial_ends_at)}` : '—';
+  } else if (l.state === 'active') {
+    expires = 'Perpetual';
+  }
+  const rows = [
+    ['Status', l.state],
+    ['Plan', l.plan || 'trial'],
+    ['Customer', l.customer || '—'],
+    ['Expires', expires],
+    ['Days left', String(l.days_left || 0)],
+    ['Machine ID', l.machine_id || '—'],
+  ];
+  if (l.message) rows.push(['Note', l.message]);
+  target.innerHTML = rows.map(([k,v]) => `<div><span class="muted">${esc(k)}</span> ${esc(v)}</div>`).join('');
 }
 function syncBrandingForms(){
   const c = state.company;
@@ -1739,16 +1909,23 @@ function syncBrandingForms(){
       if (field) field.value = value ?? '';
     }
   });
+  syncImagePreview('brandingLogoPath', 'brandingLogoPreview');
+  syncImagePreview('setupLogoPath', 'setupLogoPreview');
 }
 async function saveSetup(form, closeModal = true){
   const result = await api('save_setup', formData(form));
   state.company = result.company || state.company;
+  state.license = result.license || state.license;
   state.setupCompleted = result.setup_completed === true;
   if (closeModal) {
     qs('#setupWizard')?.classList.add('hidden');
+    const licenseInput = form.elements['license_key'];
+    if (licenseInput) licenseInput.value = '';
   }
   applyBranding();
   syncBrandingForms();
+  renderLicensePanel();
+  renderLicenseBanner();
   toast('Business profile saved');
 }
 
@@ -1824,10 +2001,29 @@ qs('#loginForm').onsubmit=async e=>{
     state.user = result.user;
     state.permissions = result.permissions || {};
     state.pages = result.pages || [];
+    state.license = result.license || state.license;
     state.company = result.company || state.company;
     state.setupCompleted = result.setup_completed !== false;
     showApp();
     maybeShowSetup();
+  }catch(err){toast(err.message)}
+};
+qs('#activateLicenseBtn').onclick=async()=>{
+  const key = qs('#licenseKeyInput').value.trim();
+  if (!key) return toast('Paste a license key first');
+  try{
+    const r = await api('license_activate', {key});
+    state.license = r.license;
+    qs('#licenseKeyInput').value = '';
+    renderLicensePanel(); renderLicenseBanner(); toast('License activated');
+  }catch(err){toast(err.message)}
+};
+qs('#deactivateLicenseBtn').onclick=async()=>{
+  if (!window.confirm('Remove the license from this installation?')) return;
+  try{
+    const r = await api('license_deactivate', {});
+    state.license = r.license;
+    renderLicensePanel(); renderLicenseBanner(); toast('License removed');
   }catch(err){toast(err.message)}
 };
 qs('#backupRefreshBtn').onclick=()=>loadBackups().catch(error=>toast(error.message));
@@ -1926,7 +2122,7 @@ qs('#clearCart').onclick=()=>{state.cart=[];renderCart()}; qs('#checkoutBtn').on
 qs('#holdSale').onclick=async()=>{await api('hold_sale',{cart:state.cart, customer_name:qs('#customerName').value}); state.cart=[]; renderCart(); toast('Sale held')};
 qs('#proforma').onclick=()=>window.print();
 qs('#newSupplierBtn').onclick=()=>{qs('#newSupplierFields').classList.toggle('hidden'); if(!qs('#newSupplierFields').classList.contains('hidden')) qs('#newSupplierName').focus()};
-qs('#productForm').onsubmit=async e=>{e.preventDefault(); try{const data=formData(e.target); if(!qs('#newSupplierFields').classList.contains('hidden')){const supplier=await api('create_supplier',{name:qs('#newSupplierName').value,phone:qs('#newSupplierPhone').value,email:qs('#newSupplierEmail').value,kra_pin:qs('#newSupplierKraPin').value}); data.supplier_id=supplier.id;} await api('save_product', data); e.target.reset(); qs('#newSupplierFields').classList.add('hidden'); await loadProducts(); toast('Product added')}catch(err){toast(err.message)}};
+qs('#productForm').onsubmit=async e=>{e.preventDefault(); try{const data=formData(e.target); if(!qs('#newSupplierFields').classList.contains('hidden')){const supplier=await api('create_supplier',{name:qs('#newSupplierName').value,phone:qs('#newSupplierPhone').value,email:qs('#newSupplierEmail').value,kra_pin:qs('#newSupplierKraPin').value}); data.supplier_id=supplier.id;} const created=await api('save_product', data); e.target.reset(); qs('#newSupplierFields').classList.add('hidden'); syncImageFieldPair('productImagePath', 'productImagePreview'); syncImageFieldPair('productBarcodeImagePath', 'productBarcodeImagePreview'); await loadProducts(); toast(`Product added (${created.sku || data.sku})`)}catch(err){toast(err.message)}};
 qs('#restockForm').onsubmit=async e=>{
   e.preventDefault();
   const button = qs('#restockSubmit');
@@ -2074,6 +2270,19 @@ qs('#auditPreviousBtn').onclick=()=>loadAudit(state.auditPage-1).catch(error=>to
 qs('#auditNextBtn').onclick=()=>loadAudit(state.auditPage+1).catch(error=>toast(error.message));
 qs('#setupWizardForm').onsubmit=async e=>{e.preventDefault(); try{await saveSetup(e.target);}catch(err){toast(err.message)}};
 qs('#setupLaterBtn').onclick=()=>qs('#setupWizard').classList.add('hidden');
+document.addEventListener('change', event => {
+  const input = event.target.closest('input[type="file"][data-image-target]');
+  if (!input) return;
+  uploadImageFile(input).catch(error => {
+    input.value = '';
+    toast(error.message);
+  });
+});
+document.addEventListener('input', event => {
+  const input = event.target.closest('input[data-image-path-preview]');
+  if (!input) return;
+  syncImagePreview(input, input.dataset.imagePathPreview);
+});
 qs('#brandingForm').onsubmit=async e=>{e.preventDefault(); try{await saveSetup(e.target,false);}catch(err){toast(err.message)}};
 qs('#tempPasswordCloseBtn').onclick=()=>qs('#tempPasswordModal').classList.add('hidden');
 qs('#importTemplateBtn').onclick=()=>downloadImportTemplate().catch(err=>toast(err.message));
@@ -2101,5 +2310,19 @@ qs('#analyticsApplyRange').onclick=()=>{
   loadAnalytics().catch(error=>toast(error.message));
 };
 qs('#analyticsRefresh').onclick=()=>loadAnalytics().catch(error=>toast(error.message));
+// Keep the desktop launcher's supervisor alive while this page is open, and
+// tell it when the page/window closes so the local server releases its port.
+function runtimeHeartbeat(){
+  fetch('../api.php?action=heartbeat', {cache:'no-store', credentials:'same-origin'}).catch(()=>{});
+}
+runtimeHeartbeat();
+setInterval(runtimeHeartbeat, 2000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) runtimeHeartbeat(); });
+window.addEventListener('pageshow', runtimeHeartbeat);
+window.addEventListener('pagehide', () => {
+  try {
+    fetch('../api.php?action=goodbye', {method:'GET', cache:'no-store', credentials:'same-origin', keepalive:true}).catch(()=>{});
+  } catch (e) {}
+});
 initSidebar();
 boot().catch(e=>toast(e.message));

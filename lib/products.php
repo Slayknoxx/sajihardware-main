@@ -2,12 +2,118 @@
 declare(strict_types=1);
 
 /**
- * Existing product editing.
+ * Product catalogue creation, editing, and deletion.
  *
  * Prices and catalogue details can be changed without touching stock. Units
  * still move through restocking, and completed sales keep their own price
  * snapshots, so historical receipts and stock movements are never rewritten.
  */
+
+/**
+ * Return the next sequential default SKU, formatted sku-0000001 onwards.
+ *
+ * Only SKUs in the default pattern count towards the sequence, so existing
+ * custom SKUs (for example SH-001) never block or shift the numbering. The
+ * candidate is checked against the catalogue as well, so an unusual existing
+ * value cannot collide with the generated one.
+ */
+function next_product_sku(): string
+{
+    $pdo = db();
+    $highest = 0;
+    foreach ($pdo->query('SELECT sku FROM products')->fetchAll() as $row) {
+        if (preg_match('/^sku-(\d+)$/i', trim((string)$row['sku']), $matches)) {
+            $highest = max($highest, (int)$matches[1]);
+        }
+    }
+
+    $check = $pdo->prepare('SELECT 1 FROM products WHERE sku = ?');
+    for ($number = $highest + 1; ; $number++) {
+        $candidate = 'sku-' . str_pad((string)$number, 7, '0', STR_PAD_LEFT);
+        $check->execute([$candidate]);
+        if ($check->fetchColumn() === false) {
+            return $candidate;
+        }
+    }
+}
+
+/**
+ * Create a product, generating the next sequential SKU when none is supplied.
+ *
+ * @param array $user  Authenticated user (for the audit trail).
+ * @param array $input Product fields from the add-product form.
+ * @return array Summary of the new product.
+ */
+function product_create(array $user, array $input): array
+{
+    $quantity = filter_var($input['quantity'] ?? null, FILTER_VALIDATE_INT);
+    $buyingPrice = money_to_minor($input['buying_price'] ?? null);
+    $sellingPrice = money_to_minor($input['selling_price'] ?? null);
+    $vatRate = (float)($input['vat_rate'] ?? VAT_RATE);
+    if ($quantity === false || $quantity < 0 || $buyingPrice < 0 || $sellingPrice < 0 || $vatRate < 0 || $vatRate > 1) {
+        throw new InvalidArgumentException('Product quantity, prices, or VAT rate are invalid.');
+    }
+
+    $name = trim((string)($input['name'] ?? ''));
+    $category = trim((string)($input['category'] ?? ''));
+    if ($name === '') {
+        throw new InvalidArgumentException('Product name is required.');
+    }
+    if ($category === '') {
+        throw new InvalidArgumentException('Category is required.');
+    }
+    $sku = trim((string)($input['sku'] ?? ''));
+    if (mb_strlen($sku) > 80) {
+        throw new InvalidArgumentException('SKU must be 80 characters or fewer.');
+    }
+
+    $pdo = db();
+    db_begin_immediate();
+    try {
+        if ($sku === '') {
+            $sku = next_product_sku();
+        }
+        $duplicate = $pdo->prepare('SELECT id FROM products WHERE sku = ?');
+        $duplicate->execute([$sku]);
+        if ($duplicate->fetchColumn() !== false) {
+            throw new InvalidArgumentException('Another product already uses that SKU.');
+        }
+
+        $stmt = $pdo->prepare('INSERT INTO products(sku, barcode, name, category, brand, image_path, barcode_image_path, warehouse, branch, buying_price, selling_price, quantity, reorder_level, supplier_id, supplied_quantity, vat_rate) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        $stmt->execute([
+            $sku,
+            $input['barcode'] ?? '',
+            $name,
+            $category,
+            $input['brand'] ?? '',
+            $input['image_path'] ?? '',
+            $input['barcode_image_path'] ?? '',
+            $input['warehouse'] ?? 'Main',
+            $input['branch'] ?? 'Main',
+            $buyingPrice,
+            $sellingPrice,
+            $quantity,
+            (int)($input['reorder_level'] ?? 5),
+            !empty($input['supplier_id']) ? (int)$input['supplier_id'] : null,
+            $quantity,
+            $vatRate,
+        ]);
+        $productId = (int)$pdo->lastInsertId();
+        if ($quantity > 0) {
+            $pdo->prepare('INSERT INTO stock_movements(product_id, quantity_delta, reason, reference, created_by) VALUES(?,?,?,?,?)')
+                ->execute([$productId, $quantity, 'OPENING', 'product-create', (int)$user['id']]);
+        }
+        audit((string)($user['username'] ?? 'system'), 'CREATE_PRODUCT', $sku);
+
+        db_commit();
+        return ['ok' => true, 'id' => $productId, 'sku' => $sku];
+    } catch (Throwable $e) {
+        if (db_in_transaction()) {
+            db_rollback();
+        }
+        throw $e;
+    }
+}
 
 /**
  * Update a product's details and prices.

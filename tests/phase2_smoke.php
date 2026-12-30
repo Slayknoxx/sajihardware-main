@@ -135,15 +135,18 @@ try {
     $admin = db()->query("SELECT password_hash, must_change_password FROM users WHERE username='admin'")->fetch();
     check('authentication migration preserves the existing admin password', verify_password_local('Changed-admin-password', (string)$admin['password_hash']) && (int)$admin['must_change_password'] === 1);
 
-    db()->prepare('UPDATE users SET password_hash=?, must_change_password=0 WHERE username=?')->execute([hash_password_local('admin123'), 'admin']);
-    db()->prepare('DELETE FROM schema_migrations WHERE version=3')->execute();
+    $sessionBefore = (int)db()->query("SELECT session_version FROM users WHERE username='admin'")->fetchColumn();
+    db()->prepare('UPDATE users SET password_hash=?, must_change_password=1 WHERE username=?')->execute([hash_password_local(bin2hex(random_bytes(32))), 'admin']);
+    db()->prepare('DELETE FROM schema_migrations WHERE version=4')->execute();
     init_db();
-    $admin = db()->query("SELECT password_hash, must_change_password FROM users WHERE username='admin'")->fetch();
-    check('legacy default admin password is invalidated', !verify_password_local('admin123', (string)$admin['password_hash']) && (int)$admin['must_change_password'] === 1);
-    $rotatedAdminHash = (string)$admin['password_hash'];
+    $admin = db()->query("SELECT password_hash, must_change_password, session_version FROM users WHERE username='admin'")->fetch();
+    check('default admin login is restored to admin123', verify_password_local('admin123', (string)$admin['password_hash']) && (int)$admin['must_change_password'] === 0);
+    check('default admin restore bumps the session version', (int)$admin['session_version'] === $sessionBefore + 1);
+    $restoredAdminHash = (string)$admin['password_hash'];
+    db()->prepare('UPDATE users SET password_hash=?, must_change_password=0 WHERE username=?')->execute([hash_password_local('Changed-admin-password'), 'admin']);
     init_db();
-    check('default admin password rotation runs only once', (string)db()->query("SELECT password_hash FROM users WHERE username='admin'")->fetchColumn() === $rotatedAdminHash);
-    check('new installations do not seed a public default password', !verify_password_local('admin123', (string)$rotatedAdminHash));
+    check('default admin login restore runs only once', verify_password_local('Changed-admin-password', (string)db()->query("SELECT password_hash FROM users WHERE username='admin'")->fetchColumn()));
+    check('new installations seed the default admin login', verify_password_local('admin123', (string)$restoredAdminHash));
 
     // Reset helpers.
     check('temporary password is long enough', strlen(generate_temp_password()) >= 10);

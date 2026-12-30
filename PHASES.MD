@@ -42,7 +42,11 @@ the full phase-by-phase record.
   bundled-PHP portable build, signs it, and rewrites `dist/SHA256SUMS.txt`.
 - The script compiles `packaging/launcher/DukaniPosLauncher.cs` into
   `dukani-pos.exe`, which starts the bundled server on the first free port
-  (8000–8010), waits for it to answer, opens the browser, and supports `--stop`.
+  (8000-8010), waits for it to answer, opens the browser, and supports `--stop`.
+  The launcher now supervises the server: the open POS page sends heartbeats
+  (`api.php?action=heartbeat`) and a goodbye when the tab/window closes, and the
+  server stops after a short grace period (or a two-minute stale heartbeat
+  fallback) so the port is released with the app.
 - The installer places the app in `Program Files\Dukani-POS` and grants standard
   users write access to `data`, `data\backups`, `data\logs`, and
   `public\uploads`. The database stays in `data` across upgrades, and the
@@ -81,9 +85,10 @@ To run it against an already-running server, start
 `php -c .\php-runtime.ini -S 127.0.0.1:8011 router.php` and run
 `tests\http_smoke.ps1` directly.
 
-Coverage at completion: 11 Phase 1 smoke checks, 16 restore checks, and HTTP
+Coverage at completion: 18 Phase 1 smoke checks, 16 restore checks, and HTTP
 checks (including traversal, CSRF, immediate login, backup/restore, CSV import,
-and password-reset endpoints).
+and password-reset endpoints). The licensing state and gate suites are listed
+under "Licensing Restored" at the end of this file.
 
 ## Phase 2 — Completed
 
@@ -517,3 +522,182 @@ editor suite covers the ADMIN-only gates, detail loading, full-column product
 edits with ADJUSTMENT movements, supplier and customer edits including the
 balances, validation failures, duplicate SKU handling, no-change saves, and
 audit entries (47 checks).
+
+## Phase 7 - Inspection
+
+### Product Categories
+
+- Product add, product edit, and admin product forms now use a **Category**
+  dropdown with the shared `PRODUCT_CATEGORIES` list: General, Food & Beverages,
+  Electronics, Clothing, Pharmacy, Hardware, Stationery, Agriculture, Beauty,
+  and Other.
+- Existing products whose stored category predates the list keep their legacy
+  value selectable while editing, so no catalogue data is rewritten or lost.
+
+### VAT Return
+
+- The Analytics page has a **VAT Return** card for the selected report period:
+  Taxable Sales (16%), Output VAT (red), Input VAT (Purchases) (green), and a
+  highlighted **VAT Payable to KRA** box with the filing date (the 20th of the
+  month after the period ends, for example `File by: 20 Jan 2027`).
+- Figures derive from completed period sales VAT and purchase/expense VAT
+  (active purchase orders plus `Stock Purchase` expenses); input VAT above
+  output VAT is shown as a credit rather than a negative payment.
+- **Export CSV** downloads the same figures and labels, and the export endpoint
+  is restricted to ADMIN and MANAGER.
+
+### Image Pickers And Previews
+
+- Product add/edit, admin product edit, branding settings, and the setup wizard
+  keep their manual path inputs and add file pickers plus live previews.
+- Uploads accept JPG, PNG, WebP, and GIF up to 2 MB, store generated filenames
+  under `public/uploads/<folder>/` (products, barcodes, branding, general), and
+  write an `UPLOAD_IMAGE` audit entry. The router serves uploaded images, and
+  the installer grants standard users write access to `public/uploads`.
+- Image fields stay compact like the original forms: path input, small Upload
+  button, and a 46px thumbnail preview sit inline instead of stacking into tall
+  blocks; no form behaviour or hidden fields changed.
+
+### Local Server Lifecycle
+
+- The desktop launcher now supervises the bundled PHP server: the POS page sends
+  heartbeats every two seconds and a goodbye when the tab/window closes. The
+  launcher stops the server after a short grace period (with a two-minute stale
+  heartbeat fallback) and releases the port; `--stop` still stops it at once.
+- Signals are gated by the `data/logs/runtime.supervise` flag, so hosted
+  deployments do not write runtime heartbeat files.
+
+### Sales Cart Product Images
+
+- Each cart line shows the selected product's image beside its name, with the
+  product's initial as a placeholder when no image is set or the image fails to
+  load. Images are preserved through held sales and resume, and the layout is
+  responsive on mobile.
+
+### Sequential Default SKUs
+
+- New products default to the next sequential SKU (`sku-0000001`,
+  `sku-0000002`, ...). `next_product_sku()` scans existing `sku-#######` values
+  (legacy custom SKUs do not shift the sequence), the product list returns
+  `next_sku`, and the add-product form refills after each save.
+- The server also generates the next SKU when creation omits one and rejects
+  duplicate SKUs cleanly inside a transaction. Custom SKUs remain accepted.
+
+### Payment Methods And Form Cleanup
+
+- Checkout payment methods are now **Cash, M-Pesa, Card, Cheque, and Credit**:
+  Mobile Money and Voucher were removed, and Bank was replaced by Cheque.
+- Refund methods are **Cash, M-Pesa, Card, Cheque, and None**; customer and
+  supplier payment channels are **Cash, M-Pesa, Card, and Cheque** via the shared
+  `PAYMENT_CHANNELS` list. Legacy sales using Bank or Mobile Money map to
+  Cheque or M-Pesa when a refund method is defaulted.
+- The affected payment selects use the cleaned option lists; no other form
+  fields or submission behaviour changed.
+
+### Phase 7 Test Suite
+
+```powershell
+php -c .\php-runtime.ini tests\vat_return_smoke.php
+php -c .\php-runtime.ini tests\image_upload_smoke.php
+php -c .\php-runtime.ini tests\inspection_smoke.php
+php -c .\php-runtime.ini tests\product_edit_smoke.php
+php -c .\php-runtime.ini tests\phase6_smoke.php
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run_http_smoke.ps1
+```
+
+Covers category lists, VAT Return arithmetic/export/role gates, image upload
+validation and router serving, launcher heartbeat/goodbye endpoints, cart image
+wiring, sequential SKUs, payment-method cleanup and compact image-field layout.
+The full regression set (all PHP smoke suites, the site suite, and the HTTP
+smoke suite) was run after these changes.
+
+## Licensing Restored
+
+- Offline Ed25519 licensing is active again per `BACKLOG.md`: 14-day trial,
+  optional perpetual one-time-install keys or time-limited keys with a 7-day
+  grace period, machine binding, revocation flag, optional hybrid check-in
+  (`LICENSE_SERVER_URL`, blank by default), and the clock-rollback guard.
+- `lib/license.php` restores the state machine, activation/deactivation, and a
+  shared exempt-action list. `config.php` restores the `LICENSE_*` constants
+  with the existing public key; `tools/make_license.php` issues keys from the
+  private key kept outside packages.
+- `api.php` returns `license` from `login` and `me` (with optional check-in on
+  `me`), adds `license_status`, `license_activate`, and `license_deactivate`,
+  gates non-exempt actions with `402 LICENSE_REQUIRED`, and accepts an optional
+  key in `save_setup`. Exempt actions keep the license, setup, and backup/restore
+  screens reachable while unlicensed.
+- The app shell restores the license state banner, **Settings -> License** panel
+  (status, machine ID, activate/remove), and the optional setup-wizard key field.
+- New databases seed `install_id`, `trial_started_at`, and the `license_*`
+  settings. Databases from 1.3.0 that still hold a stale trial start are migrated
+  once: when no license is stored the trial restarts, so restoring licensing does
+  not lock existing installs.
+- `tests/license_states.php` covers every state and activation path;
+  `tests/license_gate_http_smoke.ps1` verifies the HTTP 402 gate and exempt
+  actions on an isolated server; `phase1_smoke`, `restore_e2e`, and the HTTP
+  smoke suite now cover the restored licensing fields and endpoints.
+
+```powershell
+php -c .\php-runtime.ini tests\license_states.php
+php -c .\php-runtime.ini tests\phase1_smoke.php
+php -c .\php-runtime.ini tests\restore_e2e.php
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\license_gate_http_smoke.ps1
+```
+
+## Sales Site Licence Key Manager
+
+- `site/lib.php` adds a `license_keys` table and helpers for generating,
+  looking up, filtering, counting, status-changing and deleting site licence
+  keys. Existing paid-order keys are backfilled once.
+- Generated keys use the format
+  `DKP-<TIER>-XXXXXX-XXXXXX-XXXXXX-XXXXXX` with 24 random characters mixing
+  uppercase letters, digits and symbols (`!@#$%^&*+=?`), guaranteeing each
+  character class is present. Paid orders use the same generator and register
+  their key as `issued` with customer/order details.
+- `site/admin.php` adds the **Licence keys** panel: generate per tier (1-50 at a
+  time, optional customer/business/email/note), exact key status lookup, search
+  and status/tier filters, mark active, revoke, restore, delete, copy button,
+  and CSV export. Statuses are `unused`, `issued`, `active`, `revoked`.
+- `site/tests/site_smoke.php` covers random key format/mixing, order-to-manager
+  registration, batch generation, assigned keys, lookup, filters, status
+  transitions, stats, deletion and validation errors.
+
+- Site keys are signed with the POS Ed25519 private key:
+  `DKP-<TIER>-XXXXXX-XXXXXX-XXXXXX-XXXXXX.<base64url-signature>` over
+  `dukani-site-license-v1|<core>`. `lib/license.php` verifies these in
+  `license_decode()` and maps `STR`/`BIZ`/`ENT` to starter/business/enterprise
+  perpetual plans; legacy unsigned site keys are signed in place once the
+  private key is available (`LICENSE_PRIVATE_KEY_FILE` overrides the default
+  `tools/keys/private.key`).
+- `run-site-admin.bat` launches the local site admin on port 8020, creates
+  `site/.env` with random local-only secrets on first run, copies the admin
+  token to the clipboard and opens `admin.php`.
+- POS check-in sends the full licence key and activation forces an immediate
+  check-in. The site exposes `/license/checkin` (`api.php?action=license_checkin`,
+  routed by `site/router.php`, `.htaccess`, and documented for Nginx) which
+  marks a matching `unused`/`issued` key `active` and leaves revoked/expired
+  keys unchanged. The admin dashboard polls `admin.php?ajax=key_statuses` and
+  refreshes itself when a key status changes. `run-pos.bat` defaults local
+  `LICENSE_SERVER_URL` to `http://127.0.0.1:8020` unless `.env` sets it.
+- `tests/site_key_e2e.php` generates keys through `site/lib.php` and verifies
+  they activate the POS offline verifier (all three tiers plus tamper checks).
+  `site/tests/site_smoke.php` also covers check-in state transitions and the
+  admin live snapshot.
+
+```powershell
+php -c .\php-runtime.ini site\tests\site_smoke.php
+php -c .\php-runtime.ini tests\site_key_e2e.php
+```
+
+## Release 1.4.0
+
+- Bumped the POS app version (`APP_VERSION`), sales-site version, docs and
+  installer version to **1.4.0**.
+- Rebuilt the Windows installer and bundled-PHP portable zip with the restored
+  Ed25519 licensing, sales-site key manager and automatic check-in update.
+- Hardened `site/admin.php` with Post/Redirect/Get and a submit guard so
+  reloading or auto-refreshing the dashboard can never resubmit **Generate
+  keys** and create duplicate keys.
+- `run-pos.bat` points local POS runs at the local site admin
+  (`http://127.0.0.1:8020`) unless `.env` overrides `LICENSE_SERVER_URL`;
+  packaged installs remain fully offline unless that setting is configured.

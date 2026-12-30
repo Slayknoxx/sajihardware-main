@@ -602,7 +602,7 @@ $steps = [
 
             <div class="license-box">
                 <span>Licence key</span>
-                <div><code id="licenseKey">DKP-BIZ-XXXX-XXXX-XXXX</code>
+                <div><code id="licenseKey">DKP-BIZ-XXXXXX-XXXXXX-XXXXXX-XXXXXX</code>
                     <button class="icon-btn" type="button" id="copyLicense" title="Copy licence key"><?= icon('copy', 'ico sm') ?></button>
                 </div>
             </div>
