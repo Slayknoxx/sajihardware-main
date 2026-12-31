@@ -128,14 +128,146 @@ function security_require_csrf(): void
     }
 }
 
+/**
+ * Local business date used for the "current business day" employee boundary.
+ * Sales created by checkout store local date('Y-m-d H:i:s') timestamps, so the
+ * date prefix is compared directly against the shop timezone's today.
+ */
+function security_business_day_date(?DateTimeImmutable $now = null): string
+{
+    $timezone = new DateTimeZone(date_default_timezone_get() ?: 'UTC');
+    $moment = $now !== null ? $now->setTimezone($timezone) : new DateTimeImmutable('now', $timezone);
+    return $moment->format('Y-m-d');
+}
+
+function security_sale_is_current_business_day(array $sale): bool
+{
+    $createdAt = trim((string)($sale['created_at'] ?? ''));
+    if ($createdAt === '') {
+        return false;
+    }
+    if (preg_match('/^(\d{4}-\d{2}-\d{2})/', $createdAt, $match) !== 1) {
+        return false;
+    }
+    return $match[1] === security_business_day_date();
+}
+
 function security_user_can_access_sale(array $user, array $sale): bool
 {
     if (in_array((string)($user['role'] ?? ''), ['ADMIN', 'MANAGER'], true)) {
         return true;
     }
+    if ((string)($user['role'] ?? '') !== 'EMPLOYEE') {
+        return false;
+    }
 
-    return (int)($sale['created_by'] ?? 0) > 0
-        && (int)($sale['created_by'] ?? 0) === (int)($user['id'] ?? 0);
+    return security_sale_is_current_business_day($sale);
+}
+
+/**
+ * Extract supervisor credentials from a JSON body, POST form or query string.
+ * Several field aliases are accepted so integrations and older clients stay
+ * compatible while the UI consistently sends supervisor_username/password.
+ *
+ * @return array{username:string,password:string}
+ */
+function security_supervisor_credentials_from_source(array $source): array
+{
+    foreach (['supervisor', 'authorizer', 'approver'] as $nestedKey) {
+        $nested = $source[$nestedKey] ?? null;
+        if (is_array($nested)) {
+            $creds = security_supervisor_credentials_from_source($nested);
+            if ($creds['username'] !== '' || $creds['password'] !== '') {
+                return $creds;
+            }
+        }
+    }
+
+    $pairs = [
+        ['supervisor_username', 'supervisor_password'],
+        ['supervisor_username', 'supervisor_pass'],
+        ['admin_username', 'admin_password'],
+        ['admin_username', 'admin_pass'],
+        ['manager_username', 'manager_password'],
+        ['authorized_username', 'authorized_password'],
+        ['authorizer_username', 'authorizer_password'],
+        ['approver_username', 'approver_password'],
+        ['username', 'password'],
+    ];
+    foreach ($pairs as [$userKey, $passKey]) {
+        if (array_key_exists($userKey, $source)) {
+            return [
+                'username' => is_scalar($source[$userKey]) ? trim((string)$source[$userKey]) : '',
+                'password' => array_key_exists($passKey, $source) && is_scalar($source[$passKey]) ? (string)$source[$passKey] : '',
+            ];
+        }
+    }
+
+    return ['username' => '', 'password' => ''];
+}
+
+/**
+ * @return array{username:string,password:string}
+ */
+function security_request_supervisor_credentials(?array $payload = null): array
+{
+    $sources = [];
+    if (is_array($payload) && $payload !== []) {
+        $sources[] = $payload;
+    }
+    if (!empty($_POST)) {
+        $sources[] = $_POST;
+    }
+    if (!empty($_GET)) {
+        $sources[] = $_GET;
+    }
+    foreach ($sources as $source) {
+        $creds = security_supervisor_credentials_from_source($source);
+        if ($creds['username'] !== '' || $creds['password'] !== '') {
+            return $creds;
+        }
+    }
+    return ['username' => '', 'password' => ''];
+}
+
+/**
+ * Verify an active ADMIN or MANAGER username/password supplied by the caller.
+ * Used as a supervisor override for voids and for employee receipt reprints.
+ *
+ * @return array{id:int,username:string,full_name:string,role:string}
+ */
+function security_require_supervisor_credentials(array $payload = [], string $purpose = 'continue'): array
+{
+    $creds = security_request_supervisor_credentials($payload);
+    $username = trim($creds['username']);
+    $password = $creds['password'];
+    if ($username === '' || $password === '') {
+        json_response([
+            'error' => 'An ADMIN or MANAGER username and password is required to ' . $purpose . '.',
+            'code' => 'SUPERVISOR_AUTH_REQUIRED',
+        ], 403);
+    }
+
+    $stmt = db()->prepare("SELECT id, username, full_name, role, password_hash
+        FROM users
+        WHERE username = ? AND active = 1 AND role IN ('ADMIN', 'MANAGER')
+        LIMIT 1");
+    $stmt->execute([$username]);
+    $row = $stmt->fetch();
+    if (!$row || !verify_password_local($password, (string)$row['password_hash'])) {
+        app_log('Supervisor authorization failed for ' . $purpose . ' by ' . ($_SESSION['user']['username'] ?? 'unknown'));
+        json_response([
+            'error' => 'Invalid ADMIN or MANAGER username or password.',
+            'code' => 'SUPERVISOR_AUTH_FAILED',
+        ], 403);
+    }
+
+    return [
+        'id' => (int)$row['id'],
+        'username' => (string)$row['username'],
+        'full_name' => (string)$row['full_name'],
+        'role' => (string)$row['role'],
+    ];
 }
 
 /**

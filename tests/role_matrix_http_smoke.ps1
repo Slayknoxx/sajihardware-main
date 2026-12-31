@@ -81,8 +81,8 @@ try {
     # Static regression guards for the fixes that are hard to hit from HTTP alone.
     $htmlResponse = Invoke-WebRequest -Uri "${site}/" -UseBasicParsing
     Assert 'HTML is served with no-store cache headers' (($htmlResponse.Headers['Cache-Control'] -join ',') -match 'no-store') "cache-control=$($htmlResponse.Headers['Cache-Control'])"
-    Assert 'HTML cache-busts app.js with version + mtime' ($htmlResponse.Content -match 'assets/app\.js\?v=1\.4\.1-\d+')
-    Assert 'HTML cache-busts styles.css with version + mtime' ($htmlResponse.Content -match 'assets/styles\.css\?v=1\.4\.1-\d+')
+    Assert 'HTML cache-busts app.js with version + mtime' ($htmlResponse.Content -match 'assets/app\.js\?v=\d+(?:\.\d+)+-\d+')
+    Assert 'HTML cache-busts styles.css with version + mtime' ($htmlResponse.Content -match 'assets/styles\.css\?v=\d+(?:\.\d+)+-\d+')
     Assert 'HTML declares a favicon' ($htmlResponse.Content -match 'rel="icon"')
     Assert 'returns panel exists in the sales markup' ($htmlResponse.Content -match 'id="returnsPanel"')
 
@@ -277,7 +277,8 @@ try {
         @('shift_current', '', 'shift_current'),
         @('list', '&table=products', 'list products'),
         @('list', '&table=held_sales', 'list held_sales'),
-        @('list', '&table=quotations', 'list quotations')
+        @('list', '&table=quotations', 'list quotations'),
+        @('list', '&table=sales', 'list sales')
     )
     foreach ($entry in $employeeGets) {
         $r = Invoke-Api -Action $entry[0] -Session $employee.Session -Csrf $employeeCsrf -Query $entry[1]
@@ -315,7 +316,6 @@ try {
 
     # Employee denied endpoints.
     $employeeDeniedGets = @(
-        @('list', '&table=sales', 'list sales'),
         @('list', '&table=returns', 'list returns'),
         @('list', '&table=customers', 'list customers'),
         @('list', '&table=suppliers', 'list suppliers'),

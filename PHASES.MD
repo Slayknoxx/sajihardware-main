@@ -746,3 +746,30 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run_http_smoke.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\license_gate_http_smoke.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\password_change_http_smoke.ps1
 ```
+
+## Release 1.4.1.1
+
+- Restricted EMPLOYEE access to completed sales to the current business day;
+  employee sales lists and receipts now exclude previous-day and voided sales.
+- Required active ADMIN or MANAGER credentials for every sale void and for
+  employee receipt reprints, enforced server-side with
+  `SUPERVISOR_AUTH_REQUIRED` / `SUPERVISOR_AUTH_FAILED` responses and audited
+  with both the actor and authorizing supervisor.
+- Added a supervisor authorization modal for reprint and void actions while
+  checkout and quotation conversion now return a printable receipt payload so
+  first print does not prompt for credentials.
+- Allowed deleting a product whose only sales were voided: voided sale lines
+  are cleared with the product while the voided sale header remains for void
+  reporting and audit history; active sale/quotation/purchase/return references
+  still block deletion.
+- Added `tests/employee_sales_http_smoke.ps1` (included in
+  `tests/run_http_smoke.ps1`) and extended `phase2`, `phase5`,
+  `product_edit_smoke` and `role_matrix_http_smoke.ps1` coverage.
+- Bumped the app, sales-site, docs and installer version to **1.4.1.1** and
+  rebuilt the Windows installer and bundled-PHP portable zip.
+
+```powershell
+php -c .\php-runtime.ini tests\product_edit_smoke.php
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\employee_sales_http_smoke.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run_http_smoke.ps1
+```

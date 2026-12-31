@@ -54,6 +54,32 @@ const toast = msg => {const t=document.getElementById('toast'); t.textContent=ms
 const qs = s => document.querySelector(s);
 const qsa = s => [...document.querySelectorAll(s)];
 const formData = f => Object.fromEntries(new FormData(f).entries());
+let supervisorAuthResolver = null;
+function requestSupervisorAuth(message){
+  const modal = qs('#supervisorAuthModal');
+  if (!modal) return Promise.resolve(null);
+  if (supervisorAuthResolver) {
+    const previous = supervisorAuthResolver;
+    supervisorAuthResolver = null;
+    previous(null);
+  }
+  const messageTarget = qs('#supervisorAuthMessage');
+  if (messageTarget) messageTarget.textContent = message || 'Enter an ADMIN or MANAGER username and password to continue.';
+  const form = qs('#supervisorAuthForm');
+  if (form) form.reset();
+  const errorTarget = qs('#supervisorAuthError');
+  if (errorTarget) errorTarget.textContent = '';
+  modal.classList.remove('hidden');
+  setTimeout(() => qs('#supervisorAuthUsername')?.focus(), 0);
+  return new Promise(resolve => { supervisorAuthResolver = resolve; });
+}
+function closeSupervisorAuth(result = null){
+  const modal = qs('#supervisorAuthModal');
+  if (modal) modal.classList.add('hidden');
+  const resolver = supervisorAuthResolver;
+  supervisorAuthResolver = null;
+  if (resolver) resolver(result);
+}
 function setCategoryValue(select, value){
   if (!select) return;
   const category = String(value || '');
@@ -199,7 +225,10 @@ function startConnectionMonitor(){
   if (!healthTimer) healthTimer = setInterval(checkConnection, 15000);
 }
 function canViewSales(){
-  return ['ADMIN','MANAGER'].includes(state.user?.role);
+  return ['ADMIN','MANAGER','EMPLOYEE'].includes(state.user?.role);
+}
+function canShowVoidAction(){
+  return !!state.permissions['sale.void'] || state.user?.role === 'EMPLOYEE';
 }
 function canManageReturns(){
   return ['ADMIN','MANAGER'].includes(state.user?.role);
@@ -545,7 +574,7 @@ function renderSalesHistory(rows, targetSelector){
     target.innerHTML = '<p class="muted">No completed sales yet.</p>';
     return;
   }
-  target.innerHTML = `<table><thead><tr><th>Receipt</th><th>Customer</th><th>Total</th><th>Time</th><th>Actions</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${esc(row.receipt_no)}</td><td>${esc(row.customer_name || 'Walk-in Customer')}</td><td>${money(row.total)}</td><td>${esc(receiptDate(row.created_at))}</td><td><button class="secondary" data-print-receipt="${row.id}">Print</button>${state.permissions['sale.void'] ? ` <button class="danger" data-void-sale="${row.id}">Void</button>` : ''}</td></tr>`).join('')}</tbody></table>`;
+  target.innerHTML = `<table><thead><tr><th>Receipt</th><th>Customer</th><th>Total</th><th>Time</th><th>Actions</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${esc(row.receipt_no)}</td><td>${esc(row.customer_name || 'Walk-in Customer')}</td><td>${money(row.total)}</td><td>${esc(receiptDate(row.created_at))}</td><td><button class="secondary" data-print-receipt="${row.id}">Print</button>${canShowVoidAction() ? ` <button class="danger" data-void-sale="${row.id}">Void</button>` : ''}</td></tr>`).join('')}</tbody></table>`;
   qsa(`${targetSelector} [data-print-receipt]`).forEach(btn => btn.onclick = () => printReceipt(+btn.dataset.printReceipt).catch(error=>toast(error.message)));
   qsa(`${targetSelector} [data-void-sale]`).forEach(btn => btn.onclick = () => voidSale(+btn.dataset.voidSale));
 }
@@ -653,10 +682,20 @@ async function checkout(){
     await loadSales();
     return;
   }
-  resetCheckoutForm(); await loadSales(); toast(`Sale complete: ${r.receipt_no}`); await printReceipt(r.sale_id);
+  resetCheckoutForm(); await loadSales(); toast(`Sale complete: ${r.receipt_no}`); await printReceipt(r.sale_id, r.receipt);
 }
-async function printReceipt(id){
-  const r=await api(`receipt&id=${id}`, null, 'GET'), s=r.sale;
+async function printReceipt(id, receiptPayload){
+  let r = receiptPayload;
+  if (!r) {
+    if (state.user?.role === 'EMPLOYEE') {
+      const creds = await requestSupervisorAuth('Enter an ADMIN or MANAGER username and password to reprint this receipt.');
+      if (!creds) return;
+      r = await api(`receipt&id=${encodeURIComponent(id)}`, {id, supervisor_username: creds.username, supervisor_password: creds.password}, 'POST');
+    } else {
+      r = await api(`receipt&id=${id}`, null, 'GET');
+    }
+  }
+  const s=r.sale;
   const items = (r.items || []).map(i=>`<tr><td>${esc(i.product_name)}</td><td>${esc(i.quantity)}</td><td>${money(i.unit_price)}</td><td>${money(i.total)}</td></tr>`).join('');
   
   // Generate QR code URL if not present
@@ -1078,7 +1117,7 @@ async function convertQuotation(id){
   if(!paymentMethod) return;
   const amountPaid=window.prompt('Amount paid', '0');
   if(amountPaid===null) return;
-  try{const r=await api('convert_quotation',{id,payment_method:paymentMethod.trim(),amount_paid:+amountPaid||0});await loadQuotations();toast(`Sale created: ${r.receipt_no}`);await printReceipt(r.sale_id)}catch(error){toast(error.message)}
+  try{const r=await api('convert_quotation',{id,payment_method:paymentMethod.trim(),amount_paid:+amountPaid||0});await loadQuotations();toast(`Sale created: ${r.receipt_no}`);await printReceipt(r.sale_id, r.receipt)}catch(error){toast(error.message)}
 }
 const quoteEditor = {id:null, discount:0, lines:[], nextKey:1};
 async function openQuotationEditor(id){
@@ -1828,8 +1867,10 @@ async function loadAudit(page = state.auditPage){
 }
 async function voidSale(id){
   if (!window.confirm('Void this completed sale and return its items to stock?')) return;
+  const creds = await requestSupervisorAuth('Enter an ADMIN or MANAGER username and password to void this sale.');
+  if (!creds) return;
   try {
-    await api('void_sale', {sale_id:id});
+    await api('void_sale', {sale_id:id, supervisor_username: creds.username, supervisor_password: creds.password});
     if (state.page === 'reports') await loadReports();
     else await loadSales();
     toast('Sale voided and stock restored');
@@ -1875,7 +1916,7 @@ async function resetUserPassword(id){
 }
 async function loadReports(){
   const salesRows = (await api('list&table=sales', null, 'GET')).rows;
-  qs('#salesTable').innerHTML = `<table><thead><tr><th>Receipt</th><th>Customer</th><th>Method</th><th>Cashier</th><th>Total</th><th>Time</th><th>Action</th></tr></thead><tbody>${salesRows.map(r=>`<tr><td>${esc(r.receipt_no)}</td><td>${esc(r.customer_name || 'Walk-in Customer')}</td><td>${esc(r.payment_method)}</td><td>${esc(r.cashier_name || 'Unknown')}</td><td>${money(r.total)}</td><td>${esc(receiptDate(r.created_at))}</td><td><button class="secondary" data-print-receipt="${r.id}">Print</button>${state.permissions['sale.void'] ? ` <button class="danger" data-void-sale="${r.id}">Void</button>` : ''}</td></tr>`).join('')}</tbody></table>`;
+  qs('#salesTable').innerHTML = `<table><thead><tr><th>Receipt</th><th>Customer</th><th>Method</th><th>Cashier</th><th>Total</th><th>Time</th><th>Action</th></tr></thead><tbody>${salesRows.map(r=>`<tr><td>${esc(r.receipt_no)}</td><td>${esc(r.customer_name || 'Walk-in Customer')}</td><td>${esc(r.payment_method)}</td><td>${esc(r.cashier_name || 'Unknown')}</td><td>${money(r.total)}</td><td>${esc(receiptDate(r.created_at))}</td><td><button class="secondary" data-print-receipt="${r.id}">Print</button>${canShowVoidAction() ? ` <button class="danger" data-void-sale="${r.id}">Void</button>` : ''}</td></tr>`).join('')}</tbody></table>`;
   qsa('[data-print-receipt]').forEach(btn => btn.onclick = async () => await printReceipt(+btn.dataset.printReceipt));
   qsa('[data-void-sale]').forEach(btn => btn.onclick = () => voidSale(+btn.dataset.voidSale));
   qs('#syncTable').innerHTML=table((await api('list&table=sync_queue', null, 'GET')).rows);
@@ -2395,6 +2436,24 @@ document.addEventListener('input', event => {
 });
 qs('#brandingForm').onsubmit=async e=>{e.preventDefault(); try{await saveSetup(e.target,false);}catch(err){toast(err.message)}};
 qs('#tempPasswordCloseBtn').onclick=()=>{qs('#tempPasswordModal').classList.add('hidden'); if(tempPasswordReloadOnClose){tempPasswordReloadOnClose=false; location.reload();}};
+qs('#supervisorAuthForm').onsubmit=event=>{
+  event.preventDefault();
+  const username=qs('#supervisorAuthUsername').value.trim();
+  const password=qs('#supervisorAuthPassword').value;
+  const errorTarget=qs('#supervisorAuthError');
+  if(!username || !password){
+    if(errorTarget) errorTarget.textContent='Enter an ADMIN or MANAGER username and password.';
+    return;
+  }
+  closeSupervisorAuth({username, password});
+};
+qs('#supervisorAuthCancel').onclick=()=>closeSupervisorAuth(null);
+qs('#supervisorAuthModal').onclick=event=>{ if(event.target===qs('#supervisorAuthModal')) closeSupervisorAuth(null); };
+document.addEventListener('keydown', event=>{
+  if(event.key!=='Escape') return;
+  const modal=qs('#supervisorAuthModal');
+  if(modal && !modal.classList.contains('hidden')) closeSupervisorAuth(null);
+});
 qs('#importTemplateBtn').onclick=()=>downloadImportTemplate().catch(err=>toast(err.message));
 qs('#importPreviewBtn').onclick=()=>previewImport().catch(err=>toast(err.message));
 qs('#importCommitBtn').onclick=()=>commitImport().catch(err=>toast(err.message));
