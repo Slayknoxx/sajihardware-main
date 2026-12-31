@@ -31,9 +31,21 @@ function check(string $name, bool $condition, string $detail = ''): void
     echo "FAIL  {$name}" . ($detail !== '' ? " ({$detail})" : '') . "\n";
 }
 
-check('sale access permits its creator', security_user_can_access_sale(['id' => 12, 'role' => 'EMPLOYEE'], ['created_by' => 12]));
-check('sale access denies a different employee', !security_user_can_access_sale(['id' => 13, 'role' => 'EMPLOYEE'], ['created_by' => 12]));
-check('sale access permits manager review', security_user_can_access_sale(['id' => 13, 'role' => 'MANAGER'], ['created_by' => 12]));
+$todaySale = date('Y-m-d H:i:s');
+$yesterdaySale = date('Y-m-d H:i:s', strtotime('-1 day'));
+check('employee sale access permits a current-day sale they created', security_user_can_access_sale(['id' => 12, 'role' => 'EMPLOYEE'], ['created_by' => 12, 'created_at' => $todaySale]));
+check('employee sale access permits another cashier current-day sale', security_user_can_access_sale(['id' => 13, 'role' => 'EMPLOYEE'], ['created_by' => 12, 'created_at' => $todaySale]));
+check('employee sale access denies a previous-day sale', !security_user_can_access_sale(['id' => 12, 'role' => 'EMPLOYEE'], ['created_by' => 12, 'created_at' => $yesterdaySale]));
+check('employee sale access denies a sale without a timestamp', !security_user_can_access_sale(['id' => 12, 'role' => 'EMPLOYEE'], ['created_by' => 12]));
+check('manager sale access permits review of older sales', security_user_can_access_sale(['id' => 13, 'role' => 'MANAGER'], ['created_by' => 12, 'created_at' => $yesterdaySale]));
+check('business-day helper recognizes today', security_sale_is_current_business_day(['created_at' => $todaySale]));
+check('business-day helper rejects yesterday', !security_sale_is_current_business_day(['created_at' => $yesterdaySale]));
+$creds = security_supervisor_credentials_from_source(['supervisor_username' => 'boss', 'supervisor_password' => 'secret']);
+check('supervisor credentials accept the primary field names', $creds['username'] === 'boss' && $creds['password'] === 'secret');
+$creds = security_supervisor_credentials_from_source(['admin_username' => 'root', 'admin_password' => 'pass']);
+check('supervisor credentials accept admin_username aliases', $creds['username'] === 'root' && $creds['password'] === 'pass');
+$creds = security_supervisor_credentials_from_source(['username' => 'mgr', 'password' => 'pw']);
+check('supervisor credentials accept legacy username/password fields', $creds['username'] === 'mgr' && $creds['password'] === 'pw');
 
 $cleanup = static function () use ($tmp): void {
     db_close();

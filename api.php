@@ -340,7 +340,7 @@ try {
             'branches' => ['ADMIN', 'MANAGER'],
             'customers' => ['ADMIN', 'MANAGER'],
             'suppliers' => ['ADMIN', 'MANAGER'],
-            'sales' => ['ADMIN', 'MANAGER'],
+            'sales' => ['ADMIN', 'MANAGER', 'EMPLOYEE'],
             'sale_items' => ['ADMIN', 'MANAGER'],
             'returns' => ['ADMIN', 'MANAGER'],
             'expenses' => ['ADMIN', 'MANAGER'],
@@ -368,12 +368,17 @@ try {
         } elseif (in_array($table, ['customers', 'suppliers'], true)) {
             require_role(['ADMIN', 'MANAGER']);
             $rows = db()->query("SELECT * FROM {$table} ORDER BY id DESC LIMIT 300")->fetchAll();
-        } elseif (in_array($table, ['sales', 'sale_items'], true)) {
+        } elseif ($table === 'sales') {
+            if ((string)$user['role'] === 'EMPLOYEE') {
+                $stmt = db()->prepare("SELECT * FROM sales WHERE status='COMPLETED' AND date(created_at) = ? ORDER BY id DESC LIMIT 300");
+                $stmt->execute([security_business_day_date()]);
+                $rows = $stmt->fetchAll();
+            } else {
+                $rows = db()->query("SELECT * FROM sales WHERE status='COMPLETED' ORDER BY id DESC LIMIT 300")->fetchAll();
+            }
+        } elseif ($table === 'sale_items') {
             require_role(['ADMIN', 'MANAGER']);
-            $query = $table === 'sales'
-                ? "SELECT * FROM sales WHERE status='COMPLETED' ORDER BY id DESC LIMIT 300"
-                : 'SELECT * FROM sale_items ORDER BY id DESC LIMIT 300';
-            $rows = db()->query($query)->fetchAll();
+            $rows = db()->query('SELECT * FROM sale_items ORDER BY id DESC LIMIT 300')->fetchAll();
         } elseif ($table === 'returns') {
             $rows = db()->query('SELECT r.*, p.name AS product_name, p.sku AS product_sku FROM returns r LEFT JOIN products p ON p.id = r.product_id ORDER BY r.id DESC LIMIT 300')->fetchAll();
         } elseif ($table === 'quotations') {
@@ -750,7 +755,13 @@ try {
                 $saleStmt->execute([$quotationId]);
                 $sale = $saleStmt->fetch();
                 db_commit();
-                json_response(['ok' => true, 'sale_id' => (int)$sale['id'], 'receipt_no' => $sale['receipt_no'], 'idempotent_replay' => true]);
+                json_response([
+                    'ok' => true,
+                    'sale_id' => (int)$sale['id'],
+                    'receipt_no' => $sale['receipt_no'],
+                    'idempotent_replay' => true,
+                    'receipt' => sale_receipt_payload((int)$sale['id']),
+                ]);
             }
             if ($quote['status'] !== 'ACCEPTED') {
                 db_rollback();
@@ -822,7 +833,7 @@ try {
             throw $e;
         }
         audit($user['username'], 'CONVERT_QUOTATION', $quote['quote_no'] . ' -> ' . $receipt);
-        json_response(['ok' => true, 'sale_id' => $saleId, 'receipt_no' => $receipt]);
+        json_response(['ok' => true, 'sale_id' => $saleId, 'receipt_no' => $receipt, 'receipt' => sale_receipt_payload($saleId)]);
     }
 
     if ($action === 'save_product') {
@@ -1153,6 +1164,12 @@ try {
                         $response['payment_status'] = 'VOID';
                     }
                 }
+                if (isset($response['sale_id'])) {
+                    $replayReceipt = sale_receipt_payload((int)$response['sale_id']);
+                    if ($replayReceipt !== null) {
+                        $response['receipt'] = $replayReceipt;
+                    }
+                }
                 $response['idempotent_replay'] = true;
                 json_response($response);
             }
@@ -1283,23 +1300,51 @@ try {
             throw $e;
         }
         audit($user['username'], 'CHECKOUT', $receipt);
+        $response['receipt'] = sale_receipt_payload($saleId);
         json_response($response);
     }
 
     if ($action === 'void_sale') {
-        $user = require_permission('sale.void');
-        $saleId = (int)(input_json()['sale_id'] ?? 0);
+        $d = input_json();
+        $actorRole = (string)$user['role'];
+        if (in_array($actorRole, ['ADMIN', 'MANAGER'], true)) {
+            if (!role_has_permission($actorRole, 'sale.void')) {
+                json_response(['error' => 'You do not have permission for this action'], 403);
+            }
+        } elseif ($actorRole !== 'EMPLOYEE') {
+            json_response(['error' => 'You do not have permission for this action'], 403);
+        }
+        $saleId = (int)($d['sale_id'] ?? 0);
         if ($saleId < 1) {
             json_response(['error' => 'A valid sale is required'], 400);
         }
+        $saleCheck = db()->prepare('SELECT id, receipt_no, status, created_at FROM sales WHERE id=?');
+        $saleCheck->execute([$saleId]);
+        $salePreview = $saleCheck->fetch();
+        if (!$salePreview) {
+            json_response(['error' => 'Sale not found'], 404);
+        }
+        if ((string)$user['role'] === 'EMPLOYEE' && !security_sale_is_current_business_day($salePreview)) {
+            json_response(['error' => 'Employees can only void sales from the current business day'], 403);
+        }
+        if ($salePreview['status'] !== 'COMPLETED') {
+            json_response(['error' => 'Only completed sales can be voided'], 409);
+        }
+        // Every void requires an ADMIN or MANAGER username/password, even when
+        // the signed-in user already has void permission.
+        $supervisor = security_require_supervisor_credentials($d, 'void a sale');
         db_begin_immediate();
         try {
-            $saleStmt = db()->prepare('SELECT receipt_no, status FROM sales WHERE id=?');
+            $saleStmt = db()->prepare('SELECT receipt_no, status, created_at FROM sales WHERE id=?');
             $saleStmt->execute([$saleId]);
             $sale = $saleStmt->fetch();
             if (!$sale) {
                 db_rollback();
                 json_response(['error' => 'Sale not found'], 404);
+            }
+            if ((string)$user['role'] === 'EMPLOYEE' && !security_sale_is_current_business_day($sale)) {
+                db_rollback();
+                json_response(['error' => 'Employees can only void sales from the current business day'], 403);
             }
             if ($sale['status'] !== 'COMPLETED') {
                 db_rollback();
@@ -1319,7 +1364,7 @@ try {
                 db()->prepare('INSERT INTO stock_movements(product_id, quantity_delta, reason, reference, created_by) VALUES(?,?,?,?,?)')
                     ->execute([(int)$item['product_id'], (int)$item['quantity'], 'VOID_SALE', $sale['receipt_no'], (int)$user['id']]);
             }
-            audit($user['username'], 'VOID_SALE', $sale['receipt_no']);
+            audit($user['username'], 'VOID_SALE', $sale['receipt_no'] . ' (supervisor: ' . $supervisor['username'] . ')');
             db_commit();
         } catch (Throwable $e) {
             if (db_in_transaction()) {
@@ -1327,16 +1372,25 @@ try {
             }
             throw $e;
         }
-        json_response(['ok' => true, 'receipt_no' => $sale['receipt_no']]);
+        json_response(['ok' => true, 'receipt_no' => $sale['receipt_no'], 'supervisor' => $supervisor['username']]);
     }
 
     if ($action === 'receipt') {
-        $id = (int)($_GET['id'] ?? 0);
+        $d = input_json();
+        $id = (int)($d['id'] ?? $_GET['id'] ?? 0);
         $stmt = db()->prepare('SELECT * FROM sales WHERE id = ?');
         $stmt->execute([$id]);
         $sale = $stmt->fetch();
-        if ($sale && !security_user_can_access_sale($user, $sale)) {
-            json_response(['error' => 'Sale not found'], 404);
+        if ($sale) {
+            if ((string)$user['role'] === 'EMPLOYEE') {
+                if (!security_sale_is_current_business_day($sale)) {
+                    json_response(['error' => 'Employees can only reprint receipts from the current business day'], 403);
+                }
+                $supervisor = security_require_supervisor_credentials($d, 'reprint a receipt');
+                audit($user['username'], 'REPRINT_RECEIPT', $sale['receipt_no'] . ' (supervisor: ' . $supervisor['username'] . ')');
+            } elseif (!security_user_can_access_sale($user, $sale)) {
+                json_response(['error' => 'Sale not found'], 404);
+            }
         }
         $items = [];
         if ($sale) {

@@ -1264,6 +1264,28 @@ function audit(string $actor, string $action, string $details = ''): void
     db()->prepare('INSERT INTO audit_logs(actor, action, details) VALUES(?,?,?)')->execute([$actor, $action, $details]);
 }
 
+/**
+ * Receipt payload for a sale (header, lines and company branding). Returned by
+ * checkout so a cashier can print the sale they just created without calling
+ * the supervisor-protected reprint endpoint.
+ */
+function sale_receipt_payload(int $saleId): ?array
+{
+    $stmt = db()->prepare('SELECT * FROM sales WHERE id = ?');
+    $stmt->execute([$saleId]);
+    $sale = $stmt->fetch();
+    if (!$sale) {
+        return null;
+    }
+    $items = db()->prepare('SELECT * FROM sale_items WHERE sale_id = ?');
+    $items->execute([$saleId]);
+    return [
+        'sale' => $sale,
+        'items' => $items->fetchAll(),
+        'company' => company_profile(),
+    ];
+}
+
 function backup_unlink_file(string $path): bool
 {
     for ($attempt = 0; $attempt < 5; $attempt++) {

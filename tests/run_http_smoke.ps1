@@ -7,6 +7,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $ini = Join-Path $root 'php-runtime.ini'
 $smoke = Join-Path $PSScriptRoot 'http_smoke.ps1'
 $roleSmoke = Join-Path $PSScriptRoot 'role_matrix_http_smoke.ps1'
+$employeeSalesSmoke = Join-Path $PSScriptRoot 'employee_sales_http_smoke.ps1'
 $port = 8011
 $logDir = Join-Path $env:TEMP 'dukani-http-smoke'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
@@ -43,7 +44,9 @@ try {
     $httpExit = $LASTEXITCODE
     & powershell -NoProfile -ExecutionPolicy Bypass -File $roleSmoke
     $roleExit = $LASTEXITCODE
-    $exitCode = if ($httpExit -eq 0 -and $roleExit -eq 0) { 0 } else { 1 }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $employeeSalesSmoke
+    $employeeSalesExit = $LASTEXITCODE
+    $exitCode = if ($httpExit -eq 0 -and $roleExit -eq 0 -and $employeeSalesExit -eq 0) { 0 } else { 1 }
 } finally {
     if (-not $server.HasExited) {
         Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue

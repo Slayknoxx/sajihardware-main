@@ -57,12 +57,18 @@ check('employee pages are a subset of admin pages', array_diff($employee, $admin
 // are caught even without a running browser.
 $api = (string)file_get_contents(__DIR__ . '/../api.php');
 $js = (string)file_get_contents(__DIR__ . '/../public/assets/app.js');
+$index = (string)file_get_contents(__DIR__ . '/../public/index.php');
 check('product creation is limited to admins and managers', preg_match("/save_product'\\s*\\)\\s*\\{\\s*require_role\\(\\['ADMIN','MANAGER'\\]\\)/", $api) === 1);
 check('supplier creation is limited to admins and managers', preg_match("/create_supplier'\\s*\\)\\s*\\{\\s*require_role\\(\\['ADMIN','MANAGER'\\]\\)/", $api) === 1);
 check('customer and supplier lists are limited to admins and managers', str_contains($api, "in_array(\$table, ['customers', 'suppliers'], true)"));
-check('sales history is limited to admins and managers', str_contains($api, "in_array(\$table, ['sales', 'sale_items'], true)"));
-check('recent sales panel is hidden by role', str_contains($js, "qs('#recentSalesPanel')"));
-check('employees skip the sales history fetch', str_contains($js, 'if (canViewSales())'));
+check('sales list is available to employees', str_contains($api, "'sales' => ['ADMIN', 'MANAGER', 'EMPLOYEE']"));
+check('sale items stay limited to admins and managers', str_contains($api, "'sale_items' => ['ADMIN', 'MANAGER']"));
+check('employee sales list is filtered to the current business day', str_contains($api, "WHERE status='COMPLETED' AND date(created_at) = ?"));
+check('voiding any sale requires supervisor credentials', str_contains($api, "security_require_supervisor_credentials(\$d, 'void a sale')"));
+check('employee receipt reprints require supervisor credentials', str_contains($api, "security_require_supervisor_credentials(\$d, 'reprint a receipt')"));
+check('recent sales panel is available to signed-in roles', str_contains($js, "return ['ADMIN','MANAGER','EMPLOYEE'].includes(state.user?.role)") && str_contains($js, "qs('#recentSalesPanel')"));
+check('employees load the current-day sales history', str_contains($js, 'if (canViewSales())'));
+check('sales UI includes a supervisor authorization modal', str_contains($index, 'id="supervisorAuthModal"') && str_contains($js, 'function requestSupervisorAuth'));
 
 echo "\n{$checks} checks, {$failures} failure(s)\n";
 exit($failures === 0 ? 0 : 1);

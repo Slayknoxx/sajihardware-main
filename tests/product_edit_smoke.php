@@ -278,6 +278,45 @@ try {
     $stillThere->execute([$productId]);
     check('a blocked delete leaves the product in place', (int)$stillThere->fetchColumn() === 1);
 
+    // A voided sale line does not count as active sale history, but a product
+    // that also has a completed sale line must still be blocked.
+    $pdo->prepare("INSERT INTO sales(receipt_no, payment_method, subtotal, tax, total, created_by, status) VALUES(?,?,?,?,?,?,?)")
+        ->execute(['RCPT-VOID-MIX', 'Cash', 12000, 0, 12000, (int)$admin['id'], 'VOID']);
+    $mixedVoidSaleId = (int)$pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO sale_items(sale_id, product_id, product_name, quantity, unit_price, total) VALUES(?,?,?,?,?,?)')
+        ->execute([$mixedVoidSaleId, $productId, 'Old Drill', 1, 12000, 12000]);
+    $mixedBlock = $deleteBlocked($admin, $productId);
+    check('a voided sale line does not hide a completed sale line',
+        str_contains($mixedBlock, '1 sale line') && str_contains($mixedBlock, 'cannot be deleted'), $mixedBlock);
+
+    // A product only used on a voided sale can be deleted; the voided sale
+    // header stays for void reporting while its cleared sale lines go away.
+    $pdo->prepare('INSERT INTO products(sku, name, category, buying_price, selling_price, quantity) VALUES(?,?,?,?,?,?)')
+        ->execute(['SKU-VOID-DEL-1', 'Voided only product', 'Consumables', 2000, 4000, 2]);
+    $voidOnlyId = (int)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO sales(receipt_no, payment_method, subtotal, tax, total, created_by, status) VALUES(?,?,?,?,?,?,?)")
+        ->execute(['RCPT-VOID-DEL-1', 'Cash', 4000, 0, 4000, (int)$admin['id'], 'VOID']);
+    $voidOnlySaleId = (int)$pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO sale_items(sale_id, product_id, product_name, quantity, unit_price, total) VALUES(?,?,?,?,?,?)')
+        ->execute([$voidOnlySaleId, $voidOnlyId, 'Voided only product', 1, 4000, 4000]);
+    $pdo->prepare('INSERT INTO stock_movements(product_id, quantity_delta, reason, reference, created_by) VALUES(?,?,?,?,?)')
+        ->execute([$voidOnlyId, 1, 'VOID_SALE', 'RCPT-VOID-DEL-1', (int)$admin['id']]);
+
+    $voidDeleted = product_delete($manager, ['id' => $voidOnlyId]);
+    check('a product used only on a voided sale can be deleted', ($voidDeleted['ok'] ?? false) === true, json_encode($voidDeleted));
+    $voidProductGone = $pdo->prepare('SELECT COUNT(*) FROM products WHERE id = ?');
+    $voidProductGone->execute([$voidOnlyId]);
+    check('the voided-only product leaves the catalogue', (int)$voidProductGone->fetchColumn() === 0);
+    $voidSaleStays = $pdo->prepare('SELECT status FROM sales WHERE id = ?');
+    $voidSaleStays->execute([$voidOnlySaleId]);
+    check('the voided sale header is preserved', (string)$voidSaleStays->fetchColumn() === 'VOID');
+    $voidLinesGone = $pdo->prepare('SELECT COUNT(*) FROM sale_items WHERE product_id = ?');
+    $voidLinesGone->execute([$voidOnlyId]);
+    check('the deleted product\'s voided sale lines are cleared', (int)$voidLinesGone->fetchColumn() === 0);
+    $voidMovementsGone = $pdo->prepare('SELECT COUNT(*) FROM stock_movements WHERE product_id = ?');
+    $voidMovementsGone->execute([$voidOnlyId]);
+    check('the deleted product\'s void stock movements are cleared', (int)$voidMovementsGone->fetchColumn() === 0);
+
     $pdo->prepare('INSERT INTO quotations(quote_no, created_by) VALUES(?,?)')
         ->execute(['QT-DEL-1', (int)$admin['id']]);
     $quoteId = (int)$pdo->lastInsertId();

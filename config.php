@@ -62,7 +62,7 @@ if (!function_exists('env_int')) {
 }
 
 define('APP_NAME', 'Dukani POS');
-define('APP_VERSION', '1.4.1');
+define('APP_VERSION', '1.4.1.1');
 define('COMPANY_NAME', 'Dukani POS');
 define('COMPANY_EMAIL', 'kimtaihassan131@gmail.com');
 define('COMPANY_LOCATION', 'Nairobi, Kenya');

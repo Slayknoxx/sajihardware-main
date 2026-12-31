@@ -58,7 +58,7 @@ if (PHP_SAPI !== 'cli' && !empty($_SERVER['HTTP_HOST'])) {
     $isLocalHost = in_array($hostOnly, ['localhost', '127.0.0.1', '::1'], true);
 }
 
-$version = '1.4.1';
+$version = '1.4.1.1';
 
 return [
     // --- Identity ------------------------------------------------------------
@@ -72,7 +72,7 @@ return [
     'phone'        => (string)site_env('SALES_PHONE', '+254 112 982 306'),
     'whatsapp'     => (string)site_env('SALES_WHATSAPP', '254112982306'),
     'location'     => 'Nairobi, Kenya',
-    'app_version'  => '1.4.1',
+    'app_version'  => '1.4.1.1',
     // --- Money ---------------------------------------------------------------
     'currency'      => 'KES',
     'currency_symbol' => 'Ksh',

@@ -784,6 +784,20 @@ $scriptVersion = APP_VERSION . '-' . (string)@filemtime(__DIR__ . '/assets/app.j
         </div>
     </form>
 </div>
+<div id="supervisorAuthModal" class="hidden payment-loading-backdrop" role="dialog" aria-modal="true" aria-labelledby="supervisorAuthTitle" aria-live="polite">
+    <form id="supervisorAuthForm" class="password-change-panel stack">
+        <span class="setup-eyebrow">Supervisor authorization</span>
+        <h2 id="supervisorAuthTitle">ADMIN or MANAGER approval</h2>
+        <p id="supervisorAuthMessage" class="muted">Enter an ADMIN or MANAGER username and password to continue.</p>
+        <label>Supervisor username<input id="supervisorAuthUsername" name="supervisor_username" type="text" autocomplete="off" required></label>
+        <label>Supervisor password<input id="supervisorAuthPassword" name="supervisor_password" type="password" autocomplete="off" required></label>
+        <p id="supervisorAuthError" class="muted" role="alert"></p>
+        <div class="password-change-actions">
+            <button class="primary" type="submit">Authorize</button>
+            <button id="supervisorAuthCancel" class="secondary" type="button">Cancel</button>
+        </div>
+    </form>
+</div>
 <script src="assets/app.js?v=<?= htmlspecialchars($scriptVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 </body>
 </html>

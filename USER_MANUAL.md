@@ -1,6 +1,6 @@
 # Dukani POS — User Manual
 
-**Version:** 1.4.1
+**Version:** 1.4.1.1
 **Last updated:** December 2026
 
 Dukani POS is a local, web-based point-of-sale system for retail shops and

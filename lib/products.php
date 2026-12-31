@@ -366,13 +366,14 @@ function product_update(array $user, array $input): array
 }
 
 /**
- * Delete a product that has no sales history.
+ * Delete a product that is not used by active documents.
  *
- * A product can only be removed while no sale, quotation, purchase order, or
- * return refers to it. Those records keep a product_id, so deleting the row
- * would leave them pointing at nothing and break receipts, conversions, and
- * order receiving. Stock on hand is allowed to go with the product; the
- * confirmation dialog names the units and the audit entry records them.
+ * A product can only be removed while no active sale, quotation, purchase
+ * order, or return refers to it. Voided sale lines do not block deletion: they
+ * are cleared with the product while the voided sale header stays for void
+ * reporting and audit history. Stock on hand is allowed to go with the
+ * product; the confirmation dialog names the units and the audit entry records
+ * them.
  *
  * @param array $user  Authenticated user (for the audit trail).
  * @param array $input id.
@@ -396,14 +397,25 @@ function product_delete(array $user, array $input): array
         }
 
         // Documents and history that name this product. Stock movements are
-        // operational and go with the product; the documents do not.
+        // operational and go with the product; the documents do not. Sale
+        // lines on a voided sale are excluded because that sale no longer
+        // represents stock or revenue.
+        $saleStmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM sale_items si
+             LEFT JOIN sales s ON s.id = si.sale_id
+             WHERE si.product_id = ? AND COALESCE(s.status, '') <> 'VOID'"
+        );
+        $saleStmt->execute([$id]);
+        $activeSaleLines = (int)$saleStmt->fetchColumn();
+        $found = [];
+        if ($activeSaleLines > 0) {
+            $found[] = $activeSaleLines . ' sale line' . ($activeSaleLines === 1 ? '' : 's');
+        }
         $references = [
-            'sale line' => 'sale_items',
             'quotation line' => 'quotation_items',
             'purchase order line' => 'purchase_order_items',
             'return' => 'returns',
         ];
-        $found = [];
         foreach ($references as $label => $table) {
             $stmt = $pdo->prepare("SELECT COUNT(*) FROM {$table} WHERE product_id = ?");
             $stmt->execute([$id]);
@@ -418,6 +430,13 @@ function product_delete(array $user, array $input): array
             );
         }
 
+        // Voided sale lines keep a product_id foreign key; clear them before
+        // deleting the product row. The sale header remains so void totals and
+        // audit history are preserved.
+        $pdo->prepare(
+            "DELETE FROM sale_items
+             WHERE product_id = ? AND sale_id IN (SELECT id FROM sales WHERE status = 'VOID')"
+        )->execute([$id]);
         $pdo->prepare('DELETE FROM stock_movements WHERE product_id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM products WHERE id = ?')->execute([$id]);
 
