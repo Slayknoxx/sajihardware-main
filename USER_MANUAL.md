@@ -1,6 +1,6 @@
 # Dukani POS — User Manual
 
-**Version:** 1.4.0
+**Version:** 1.4.1
 **Last updated:** December 2026
 
 Dukani POS is a local, web-based point-of-sale system for retail shops and
@@ -185,10 +185,12 @@ Username: admin
 Password: admin123
 ```
 
-Existing installations are restored to this default login once on upgrade.
-**Change the password immediately after your first sign-in** (create your own
-administrator account or use the reset utility below) because the default is
-public.
+The default password is temporary. On first sign-in the app opens **Choose a new
+password** and blocks every other action until you set your own password (at
+least 10 characters, not `admin123`). Existing installations that still use
+`admin123` are flagged automatically on upgrade. New user accounts created by an
+admin, admin password resets, and CLI password resets also require a new
+password on the next sign-in.
 
 To set a custom or recovered password from the machine that stores the database:
 
@@ -205,27 +207,35 @@ php -c .\php-runtime.ini tools\reset_password.php --user=admin
 
 For the Windows installer, run the same command with the bundled PHP or use the
 reset utility included with the portable build. It clears login lockouts, signs
-out existing sessions, and writes an audit entry.
+out existing sessions, and writes an audit entry. The CLI password must be
+changed again at the next sign-in.
 
 ### 3.2 Sign In
 
 1. Open the app (`http://127.0.0.1:8000` or your domain).
 2. Enter username `admin` and password `admin123` (or the password you set).
 3. Click **Sign in**.
+4. If the account is using the default or a temporary password, choose and
+   confirm a new password in the dialog. You are signed in immediately
+   afterward; the new password must be used next time.
 
 ### 3.3 Setup Wizard
 
-On the first admin sign-in, the **Set up your shop** wizard opens until setup is
-completed. It collects:
+After the password change (on the first admin sign-in), the **Set up your shop**
+wizard opens until setup is completed. It uses a clean sectioned layout on
+desktop and a single-column form on small screens, and collects:
 
-- Company name, email, phone, location, tagline
-- Brand colour, logo path (or upload a logo image), receipt footer
+- Business profile: company name, email, phone, location, tagline, receipt
+  footer, brand colour
+- Shop logo: path field with upload button and inline preview
 - First branch: name, location, phone
 - Optional license key (offline activation; can also be entered later in
   **Settings → License**)
 
-Click **Save and finish** to complete setup. Click **Later** to skip for now -
-the wizard returns on the next admin sign-in. You can edit all of these later in
+The optional license key is a full-width text area. Click **Save and finish**
+to complete setup. Click **Later** to skip for now - the wizard returns on the
+next admin sign-in. Restoring a backup never reopens the setup wizard or rolls
+back an activated license. You can edit all of these later in
 **Settings → Business profile & branding** (and manage the license under
 **Settings → License**).
 
@@ -625,6 +635,13 @@ Open **Reports & Backups**.
   - Restore validates the backup first (`PRAGMA integrity_check` and required
     tables) and keeps a `pre_restore` safety copy.
   - Corrupt or foreign files are rejected before the live database is touched.
+  - The restored data is staged and swapped in with automatic rollback if
+    anything fails, so a failed restore leaves the current database usable.
+  - Business data comes from the backup, while installation state is preserved:
+    the active license/trial and install ID, setup-completed state, business
+    profile/branding, security settings, and the restoring admin's current
+    password/session. Older backups therefore never reopen setup, revert a
+    license, or lock you out.
 - **Retry sync queue** retries pending sync items.
 
 Backups are stored in `data/backups/`. Also copy backups off the machine
@@ -657,7 +674,8 @@ The default logo is `public/assets/dukani-logo.png` (web path
 a different logo path, or use **Upload** to upload a logo image (JPG, PNG,
 WebP, or GIF, maximum 2 MB). Uploaded images are saved under `public/uploads/`
 with generated filenames and a compact thumbnail preview shown inline in the
-form. The setup wizard and product edit forms use the same compact image field.
+form. The setup wizard uses a dedicated logo field with a larger preview, while
+product edit forms use the compact inline image field.
 
 ### 14.2 Sessions & Permissions (Admin)
 
@@ -679,7 +697,8 @@ works without internet. A time-limited key keeps working during its grace
 period after expiry; a perpetual key has no expiry. Invalid keys, keys bound to
 another machine, revoked licenses, and an expired trial block regular actions
 with a license-required error, but the License panel, setup, and backup/restore
-screens remain reachable so the installation can be recovered.
+screens remain reachable so the installation can be recovered once any forced
+password change is complete.
 
 If `LICENSE_SERVER_URL` is configured, activating a key immediately checks in
 with the sales site so the admin dashboard marks the key as `active`.
@@ -907,8 +926,8 @@ Add `-BundlePhp` to include a local PHP runtime.
 
 Before going live:
 
-- [ ] Change the default `admin` / `admin123` password immediately after first
-      sign-in; never keep a default or shared password in production.
+- [ ] Replace the default `admin` / `admin123` password at first sign-in (the
+      app enforces this); never keep a default or shared password in production.
 - [ ] Use HTTPS for any hosted deployment.
 - [ ] Restrict file permissions; make only `data/` and `public/uploads/` writable.
 - [ ] Keep the database and `.env` outside web access (deny rules are included).
@@ -932,14 +951,15 @@ session revalidation and regeneration, path-traversal protection in
 
 | Problem | What to do |
 | --- | --- |
-| Cannot sign in as admin | Run `tools\reset_password.php --user=admin` on the machine with the database. |
+| Cannot sign in as admin | Run `tools\reset_password.php --user=admin` on the machine with the database, then sign in with the temporary password and choose a new one. |
+| Asked to choose a new password | The account is using the default `admin123` or an admin/CLI temporary password. Enter the current/temporary password, then choose a new password of at least 10 characters; every other action is blocked until then. |
 | "No PHP build with working SQLite was found" | Install XAMPP/Laragon/WampServer or PHP for Windows, then run `run-pos.bat` again. |
 | Port 8000 is in use | Close the old server window, or let the Windows launcher pick another port (8000–8010). |
 | Page loads but API fails | Make sure you started the server with the root `router.php`, not `public/` directly. |
 | Login appears to do nothing | Clear browser cache/cookies; check that the system clock is correct; try another browser. |
 | Trial ended or license blocked | Activate a valid key in **Settings → License** (still reachable while unlicensed), or correct the system clock if it was moved backwards. |
 | Password reset not taking effect | Existing sessions are invalidated on reset — sign in again with the new password. |
-| Backup restore rejected | The file failed SQLite integrity or required-table validation. Use a known-good backup. |
+| Backup restore rejected | The file failed SQLite integrity or required-table validation, or the live database file was locked. Close other copies of the app and retry with a known-good backup; the current data is left unchanged on failure. Restore preserves your login, license, setup state, and branding. |
 | Receipt printer does not print | Check the browser print dialog and default printer; allow pop-ups for the app. |
 | Barcode scanner types into the wrong place | Click the POS search field first, then scan. |
 | eTIMS startup error | Replace placeholder values in `.env` (`KRA_PIN`, `VSCU_*`, `ETIMS_BASE_URL`). |

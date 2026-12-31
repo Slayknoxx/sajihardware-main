@@ -156,16 +156,18 @@ This is the safest way to serve the app because [router.php](router.php) handles
 
 ### Step 5: Sign in and change the default admin password
 
-The default admin login is `admin` / `admin123`. Sign in after first startup and
-change the password immediately. You can also initialize or recover the account
-from the machine that stores the database:
+The default admin login is `admin` / `admin123`. Sign in after first startup: the
+app requires you to choose your own password before any other action is
+available. You can also initialize or recover the account from the machine that
+stores the database:
 
 ```powershell
 php -c .\php-runtime.ini tools\reset_password.php --user=admin
 ```
 
 The command generates a strong temporary password and prints it once. Sign in
-as `admin` with that password, then keep it private.
+as `admin` with that password, choose your own password when prompted, then keep
+it private.
 
 ### Step 6: Offline use
 
@@ -423,6 +425,11 @@ Back up the SQLite database often.
 ### Backup command
 
 The project already includes backup helpers and backup directory support.
+In-app restore validates the snapshot, stages the replacement with automatic
+rollback, and keeps a `pre_restore` safety copy. Restoring older backups keeps
+the current installation's license/trial state, setup/branding, security
+settings, and the restoring admin's password and session, so a restore cannot
+lock out the operator or revert an activated license.
 
 Recommended approach:
 
@@ -488,7 +495,7 @@ callback URL, or additional credentials are required, and it works offline.
 
 Before deployment:
 
-- Change the default `admin` / `admin123` login immediately after first sign-in (or set a new password with `tools/reset_password.php`)
+- Replace the default `admin` / `admin123` login at first sign-in (enforced by the forced password-change screen; `tools/reset_password.php` also issues a temporary password that must be changed)
 - Use HTTPS
 - Restrict file permissions
 - Keep the database file outside public access if possible
@@ -507,7 +514,7 @@ Before deployment:
 2. Place the project under htdocs
 3. Start Apache
 4. Run the PHP router on localhost:8000
-5. Log in with `admin` / `admin123`, then change the password immediately (or reset it with `tools/reset_password.php`)
+5. Log in with `admin` / `admin123` and choose a new password when prompted (or reset it with `tools/reset_password.php`)
 6. Use the app normally
 
 ### Online server

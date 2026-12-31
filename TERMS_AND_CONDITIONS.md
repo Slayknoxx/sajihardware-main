@@ -1,6 +1,6 @@
 # Dukani POS — Terms and Conditions
 
-**Version:** 1.4.0
+**Version:** 1.4.1
 **Effective date:** December 2026
 
 These Terms and Conditions ("Terms") govern the purchase, installation, and use

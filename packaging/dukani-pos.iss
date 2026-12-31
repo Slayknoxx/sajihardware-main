@@ -3,7 +3,7 @@
 ; Compile through packaging\build-installer.ps1, which passes the version, the
 ; staged portable folder and (optionally) the signing tool:
 ;
-;   ISCC.exe /DAppVersion=1.4.0 /DSourceDir="...\dist\Dukani-POS" ^
+;   ISCC.exe /DAppVersion=1.4.1 /DSourceDir="...\dist\Dukani-POS" ^
 ;            /DOutputDir="...\dist" /DAppIcon="...\dukani-pos.ico" ^
 ;            /DSignToolName=dukanisign /Sdukanisign="...\sign-tool.cmd $f" ^
 ;            packaging\dukani-pos.iss

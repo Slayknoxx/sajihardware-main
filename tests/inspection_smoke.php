@@ -129,8 +129,9 @@ try {
         && str_contains($css, '.image-file{position:absolute;inset:0;')
         && !str_contains($css, '.image-field{display:grid;gap:7px'));
     check('image upload labels are compact buttons',
-        substr_count($index, 'class="image-file-label" title="Upload') === 8
-        && substr_count($index, '>Upload<input class="image-file"') === 8);
+        substr_count($index, 'class="image-file-label" title="Upload') === 7
+        && substr_count($index, '>Upload<input class="image-file"') === 7
+        && substr_count($index, 'class="image-file-label setup-upload-label" title="Upload logo image">Upload image<input class="image-file"') === 1);
     check('image pickers still wire every existing form control',
         substr_count($index, 'data-image-target=') === 8
         && substr_count($index, 'data-image-preview=') === 8);

@@ -6,6 +6,8 @@ security_send_headers();
 $company = company_profile();
 $brandColor = preg_match('/^#[0-9a-fA-F]{6}$/', $company['color']) ? $company['color'] : '#a70437';
 $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER BY id LIMIT 1')->fetch() ?: ['name' => 'Main', 'location' => $company['location'], 'phone' => $company['phone']];
+$styleVersion = APP_VERSION . '-' . (string)@filemtime(__DIR__ . '/assets/styles.css');
+$scriptVersion = APP_VERSION . '-' . (string)@filemtime(__DIR__ . '/assets/app.js');
 ?>
 <!doctype html>
 <html lang="en">
@@ -13,7 +15,8 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= htmlspecialchars($company['name'], ENT_QUOTES, 'UTF-8') ?></title>
-    <link rel="stylesheet" href="assets/styles.css">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars($company['logo'], ENT_QUOTES, 'UTF-8') ?>">
+    <link rel="stylesheet" href="assets/styles.css?v=<?= htmlspecialchars($styleVersion, ENT_QUOTES, 'UTF-8') ?>">
     <style>:root{--brand:<?= htmlspecialchars($brandColor, ENT_QUOTES, 'UTF-8') ?>}</style>
 </head>
 <body>
@@ -572,30 +575,80 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
 
 <div id="toast"></div>
 <div id="setupWizard" class="hidden payment-loading-backdrop" aria-live="polite">
-    <form id="setupWizardForm" class="setup-panel stack">
-        <h2>Set up your shop</h2>
-        <p class="muted">Finish the business profile now, or choose Later and update it from Settings.</p>
-        <div class="form-grid">
-            <label>Company name<input name="company_name" value="<?= htmlspecialchars($company['name'], ENT_QUOTES, 'UTF-8') ?>" required></label>
-            <label>Email<input name="company_email" type="email" value="<?= htmlspecialchars($company['email'], ENT_QUOTES, 'UTF-8') ?>"></label>
-            <label>Phone<input name="company_phone" value="<?= htmlspecialchars($company['phone'], ENT_QUOTES, 'UTF-8') ?>"></label>
-            <label>Location<input name="company_location" value="<?= htmlspecialchars($company['location'], ENT_QUOTES, 'UTF-8') ?>"></label>
-            <label>Tagline<input name="company_tagline" value="<?= htmlspecialchars($company['tagline'], ENT_QUOTES, 'UTF-8') ?>"></label>
-            <label>Brand colour<input name="brand_color" type="color" value="<?= htmlspecialchars($brandColor, ENT_QUOTES, 'UTF-8') ?>"></label>
-            <div class="image-field">
-                <label>Logo path<input id="setupLogoPath" name="logo_path" value="<?= htmlspecialchars($company['logo'], ENT_QUOTES, 'UTF-8') ?>" data-image-path-preview="setupLogoPreview"></label>
-                <label class="image-file-label" title="Upload logo image">Upload<input class="image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-image-folder="branding" data-image-target="setupLogoPath" data-image-preview="setupLogoPreview"></label>
-                <img id="setupLogoPreview" class="image-preview branding-preview" src="<?= htmlspecialchars($company['logo'], ENT_QUOTES, 'UTF-8') ?>" alt="Logo preview">
+    <form id="setupWizardForm" class="setup-panel setup-wizard stack">
+        <header class="setup-header">
+            <div>
+                <span class="setup-eyebrow">First-time setup</span>
+                <h2>Set up your shop</h2>
+                <p class="muted">Finish the business profile now, or choose Later and update it from Settings.</p>
             </div>
-            <label>Receipt footer<input name="receipt_footer" value="<?= htmlspecialchars($company['footer'], ENT_QUOTES, 'UTF-8') ?>"></label>
-            <label>First branch<input name="branch_name" value="<?= htmlspecialchars($defaultBranch['name'], ENT_QUOTES, 'UTF-8') ?>"></label>
-            <label>Branch location<input name="branch_location" value="<?= htmlspecialchars($defaultBranch['location'], ENT_QUOTES, 'UTF-8') ?>"></label>
-            <label>Branch phone<input name="branch_phone" value="<?= htmlspecialchars($defaultBranch['phone'], ENT_QUOTES, 'UTF-8') ?>"></label>
-            <label>License key (optional)<textarea name="license_key" rows="3" placeholder="Paste a license key now, or activate it later from Settings"></textarea></label>
-        </div>
-        <div class="button-row">
+        </header>
+        <section class="setup-section">
+            <div class="setup-section-heading">
+                <h3>Business profile</h3>
+                <p class="muted">These details appear in the app header and on printed receipts.</p>
+            </div>
+            <div class="setup-grid">
+                <label>Company name<input name="company_name" value="<?= htmlspecialchars($company['name'], ENT_QUOTES, 'UTF-8') ?>" required></label>
+                <label>Email<input name="company_email" type="email" value="<?= htmlspecialchars($company['email'], ENT_QUOTES, 'UTF-8') ?>"></label>
+                <label>Phone<input name="company_phone" value="<?= htmlspecialchars($company['phone'], ENT_QUOTES, 'UTF-8') ?>"></label>
+                <label>Location<input name="company_location" value="<?= htmlspecialchars($company['location'], ENT_QUOTES, 'UTF-8') ?>"></label>
+                <label class="setup-span-2">Tagline<input name="company_tagline" value="<?= htmlspecialchars($company['tagline'], ENT_QUOTES, 'UTF-8') ?>"></label>
+                <label class="setup-span-2">Receipt footer<input name="receipt_footer" value="<?= htmlspecialchars($company['footer'], ENT_QUOTES, 'UTF-8') ?>"></label>
+                <label>Brand colour<input name="brand_color" type="color" value="<?= htmlspecialchars($brandColor, ENT_QUOTES, 'UTF-8') ?>"></label>
+            </div>
+        </section>
+        <section class="setup-section">
+            <div class="setup-section-heading">
+                <h3>Shop logo</h3>
+                <p class="muted">Upload a PNG, JPG, WebP or GIF image, or keep the current path.</p>
+            </div>
+            <div class="setup-logo-field">
+                <div class="setup-logo-controls">
+                    <label>Logo path<input id="setupLogoPath" name="logo_path" value="<?= htmlspecialchars($company['logo'], ENT_QUOTES, 'UTF-8') ?>" data-image-path-preview="setupLogoPreview"></label>
+                    <label class="image-file-label setup-upload-label" title="Upload logo image">Upload image<input class="image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-image-folder="branding" data-image-target="setupLogoPath" data-image-preview="setupLogoPreview"></label>
+                </div>
+                <div class="setup-logo-preview-wrap">
+                    <img id="setupLogoPreview" class="setup-logo-preview" src="<?= htmlspecialchars($company['logo'], ENT_QUOTES, 'UTF-8') ?>" alt="Logo preview">
+                    <span class="muted">Preview</span>
+                </div>
+            </div>
+        </section>
+        <section class="setup-section">
+            <div class="setup-section-heading">
+                <h3>First branch</h3>
+                <p class="muted">You can add more branches later from Admin.</p>
+            </div>
+            <div class="setup-grid setup-grid-3">
+                <label>Branch name<input name="branch_name" value="<?= htmlspecialchars($defaultBranch['name'], ENT_QUOTES, 'UTF-8') ?>"></label>
+                <label>Branch location<input name="branch_location" value="<?= htmlspecialchars($defaultBranch['location'], ENT_QUOTES, 'UTF-8') ?>"></label>
+                <label>Branch phone<input name="branch_phone" value="<?= htmlspecialchars($defaultBranch['phone'], ENT_QUOTES, 'UTF-8') ?>"></label>
+            </div>
+        </section>
+        <section class="setup-section">
+            <div class="setup-section-heading">
+                <h3>License key <span class="setup-optional">Optional</span></h3>
+                <p class="muted">Paste a license key now, or activate it later from Settings.</p>
+            </div>
+            <textarea name="license_key" rows="4" class="setup-license-input" placeholder="Paste your license key here"></textarea>
+        </section>
+        <div class="setup-actions">
             <button id="setupLaterBtn" class="secondary" type="button">Later</button>
-            <button class="primary">Save and finish</button>
+            <button class="primary" type="submit">Save and finish</button>
+        </div>
+    </form>
+</div>
+<div id="passwordChangeModal" class="hidden payment-loading-backdrop" role="dialog" aria-modal="true" aria-labelledby="passwordChangeTitle" aria-live="polite">
+    <form id="passwordChangeForm" class="password-change-panel stack">
+        <span class="setup-eyebrow">Account security</span>
+        <h2 id="passwordChangeTitle">Choose a new password</h2>
+        <p class="muted">The default or temporary password must be replaced before you continue.</p>
+        <label>Current password<input name="current_password" type="password" autocomplete="current-password" required></label>
+        <label>New password<input name="new_password" type="password" autocomplete="new-password" minlength="10" required placeholder="At least 10 characters"></label>
+        <label>Confirm new password<input name="confirm_password" type="password" autocomplete="new-password" minlength="10" required></label>
+        <div class="password-change-actions">
+            <button class="primary" type="submit">Save new password</button>
+            <button id="passwordChangeLogoutBtn" class="secondary" type="button">Sign out</button>
         </div>
     </form>
 </div>
@@ -731,6 +784,6 @@ $defaultBranch = db()->query('SELECT name, location, phone FROM branches ORDER B
         </div>
     </form>
 </div>
-<script src="assets/app.js"></script>
+<script src="assets/app.js?v=<?= htmlspecialchars($scriptVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 </body>
 </html>

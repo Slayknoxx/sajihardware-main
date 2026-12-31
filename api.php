@@ -101,7 +101,7 @@ try {
 
         // Prevent session fixation: issue a new ID once credentials are verified.
         session_regenerate_id(true);
-        $_SESSION['user'] = ['id' => $user['id'], 'username' => $user['username'], 'full_name' => $user['full_name'], 'role' => $user['role'], 'branch' => $user['branch'], 'session_version' => (int)($user['session_version'] ?? 0)];
+        $_SESSION['user'] = ['id' => $user['id'], 'username' => $user['username'], 'full_name' => $user['full_name'], 'role' => $user['role'], 'branch' => $user['branch'], 'session_version' => (int)($user['session_version'] ?? 0), 'must_change_password' => !empty($user['must_change_password'])];
         $_SESSION['last_seen'] = time();
         audit($user['username'], 'LOGIN');
         json_response([
@@ -145,6 +145,49 @@ try {
     }
 
     $user = require_login();
+    if (!empty($user['must_change_password']) && !in_array($action, ['change_password'], true)) {
+        json_response([
+            'error' => 'Change your password before continuing.',
+            'code' => 'PASSWORD_CHANGE_REQUIRED',
+        ], 403);
+    }
+
+    if ($action === 'change_password') {
+        $d = input_json();
+        $currentPassword = (string)($d['current_password'] ?? '');
+        $newPassword = (string)($d['new_password'] ?? '');
+        $confirmPassword = isset($d['confirm_password']) ? (string)$d['confirm_password'] : $newPassword;
+        if ($currentPassword === '') {
+            json_response(['error' => 'Enter your current password'], 400);
+        }
+        $stmt = db()->prepare('SELECT password_hash FROM users WHERE id = ? LIMIT 1');
+        $stmt->execute([(int)$user['id']]);
+        $currentHash = $stmt->fetchColumn();
+        if ($currentHash === false || !verify_password_local($currentPassword, (string)$currentHash)) {
+            json_response(['error' => 'Current password is incorrect'], 400);
+        }
+        if (strlen($newPassword) < 10) {
+            json_response(['error' => 'New password must be at least 10 characters'], 400);
+        }
+        if ($newPassword === 'admin123') {
+            json_response(['error' => 'Choose a password other than the default'], 400);
+        }
+        if (hash_equals($currentPassword, $newPassword)) {
+            json_response(['error' => 'Choose a new password different from the current one'], 400);
+        }
+        if (!hash_equals($newPassword, $confirmPassword)) {
+            json_response(['error' => 'The new passwords do not match'], 400);
+        }
+        $newVersion = (int)$user['session_version'] + 1;
+        db()->prepare('UPDATE users SET password_hash = ?, must_change_password = 0, session_version = ? WHERE id = ?')
+            ->execute([hash_password_local($newPassword), $newVersion, (int)$user['id']]);
+        session_regenerate_id(true);
+        $_SESSION['user']['session_version'] = $newVersion;
+        $_SESSION['user']['must_change_password'] = false;
+        audit($user['username'], 'PASSWORD_CHANGE');
+        json_response(['ok' => true, 'csrf' => security_csrf_token()]);
+    }
+
     if ($action === 'system_health') {
         require_role(['ADMIN']);
         $latestRun = db()->query('SELECT status, findings_json, started_at, completed_at FROM integrity_runs ORDER BY id DESC LIMIT 1')->fetch();
@@ -306,7 +349,7 @@ try {
             'purchase_order_items' => ['ADMIN', 'MANAGER'],
             'customer_payments' => ['ADMIN', 'MANAGER'],
             'supplier_payments' => ['ADMIN', 'MANAGER'],
-            'sync_queue' => ['ADMIN'],
+            'sync_queue' => ['ADMIN', 'MANAGER'],
             'audit_logs' => ['ADMIN'],
         ];
         if (isset($tableRoles[$table])) {
@@ -937,7 +980,7 @@ try {
         if (strlen((string)($d['password'] ?? '')) < 10) {
             json_response(['error' => 'Password must be at least 10 characters'], 400);
         }
-        db()->prepare('INSERT INTO users(username, full_name, password_hash, role, branch, must_change_password) VALUES(?,?,?,?,?,0)')
+        db()->prepare('INSERT INTO users(username, full_name, password_hash, role, branch, must_change_password) VALUES(?,?,?,?,?,1)')
             ->execute([$d['username'], $d['full_name'], hash_password_local((string)$d['password']), $d['role'], $d['branch'] ?? 'Main']);
         audit($user['username'], 'CREATE_USER', $d['username']);
         json_response(['ok' => true]);
@@ -1016,7 +1059,7 @@ try {
         if ($temporaryPassword === 'admin123') {
             json_response(['error' => 'Choose a password other than the default'], 400);
         }
-        db()->prepare('UPDATE users SET password_hash = ?, must_change_password = 0, session_version = session_version + 1 WHERE id = ?')
+        db()->prepare('UPDATE users SET password_hash = ?, must_change_password = 1, session_version = session_version + 1 WHERE id = ?')
             ->execute([hash_password_local($temporaryPassword), $accountId]);
         audit($user['username'], 'PASSWORD_RESET', $account['username']);
         json_response([
@@ -1561,8 +1604,10 @@ try {
         if (!$currentRow || !verify_password_local($currentPassword, (string)$currentRow['password_hash'])) {
             json_response(['error' => 'Current password is incorrect'], 400);
         }
+        unset($currentUser, $currentRow);
+        gc_collect_cycles();
         $name = (string)($d['file'] ?? '');
-        $safety = backup_restore($name);
+        $safety = backup_restore($name, $user);
         audit($user['username'], 'BACKUP_RESTORE', basename($name));
         json_response(['ok' => true, 'safety_backup' => basename($safety)]);
     }

@@ -701,3 +701,48 @@ php -c .\php-runtime.ini tests\site_key_e2e.php
 - `run-pos.bat` points local POS runs at the local site admin
   (`http://127.0.0.1:8020`) unless `.env` overrides `LICENSE_SERVER_URL`;
   packaged installs remain fully offline unless that setting is configured.
+
+## Release 1.4.1
+
+- Restyled the **Set up your shop** wizard into a sectioned, responsive layout
+  with a dedicated logo upload/preview field and full-width optional license
+  input.
+- Added a forced password-change flow: fresh `admin` / `admin123` accounts,
+  existing accounts still on `admin123`, newly created users, admin resets and
+  CLI resets must choose their own password (at least 10 characters) before any
+  other action. Password changes work while unlicensed, rotate the session id,
+  and are written to the audit log.
+- Hardened backup restore so automatic and manual snapshots restore reliably:
+  new backups are self-contained rollback-journal files; validation and restore
+  work on copies and leave no SQLite sidecars or staging files; the live swap is
+  staged with automatic rollback; restore preserves the active license/trial,
+  setup state, branding, security/backup settings, and the restoring admin's
+  password and session. Older backups can no longer reset the admin password or
+  invalidate the active session.
+- Updated tests for forced password changes and added restore coverage for old
+  snapshots, preserved installation state, corrupt files, sidecar cleanup and
+  rollback, plus focused password-change and license-gate HTTP tests.
+- Fixed the installed launcher supervisor so a reload/second tab clears its
+  shutdown request instead of staying permanently in a short grace period, and
+  a missed heartbeat alone no longer kills the bundled server during a busy or
+  backgrounded session. Explicit `--stop` and page-close shutdown still work.
+- Fixed remaining intermittent button/refresh issues: `api()` now reports
+  non-JSON/network failures, session expiry, CSRF expiry and forced password
+  changes cleanly; logout, backups, retry/sync, hold sale and proforma actions
+  catch errors; reset-password modal close no longer double-reloads; and
+  asset URLs are version+mtime cache-busted while HTML/JS/CSS are served with
+  `Cache-Control: no-store`, `Pragma: no-cache` and `Expires: 0`.
+- Fixed role consistency: MANAGER can now load the Reports sync queue
+  (`list&table=sync_queue` matches `retry_sync`/Reports visibility), and the
+  Returns panel is hidden from EMPLOYEE accounts that cannot use returns.
+- Added `tests/role_matrix_http_smoke.ps1` (run from `run_http_smoke.ps1`) to
+  cover MANAGER/EMPLOYEE access and denial matrices, employee Returns gating,
+  asset no-store headers/cache-busting, and sync-queue role regression.
+- Bumped the app, sales-site, docs and installer version to **1.4.1**.
+
+```powershell
+php -c .\php-runtime.ini site\tests\site_smoke.php
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run_http_smoke.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\license_gate_http_smoke.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\password_change_http_smoke.ps1
+```
