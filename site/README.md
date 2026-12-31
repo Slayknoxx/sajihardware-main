@@ -160,7 +160,7 @@ per-order token. Point `DOWNLOAD_FILE` at the real installer and keep it
 **outside** the web root:
 
 ```
-DOWNLOAD_FILE=/home/you/releases/Dukani-POS-1.4.0-setup.exe
+DOWNLOAD_FILE=/home/you/releases/Dukani-POS-1.4.1-setup.exe
 ```
 
 If the file is missing, buyers still see their licence key and a friendly

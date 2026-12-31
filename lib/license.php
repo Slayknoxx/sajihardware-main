@@ -263,6 +263,7 @@ function license_status(?int $now = null): array
 function license_exempt_actions(): array
 {
     return [
+        'change_password',
         'license_status',
         'license_activate',
         'license_deactivate',

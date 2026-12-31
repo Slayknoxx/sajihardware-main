@@ -695,12 +695,53 @@ function restore_default_admin_password_once(): void
         $admin->execute(['admin']);
         $adminId = $admin->fetchColumn();
         if ($adminId !== false) {
-            db()->prepare("UPDATE users SET password_hash = ?, role = 'ADMIN', active = 1, must_change_password = 0, session_version = session_version + 1 WHERE id = ?")
+            db()->prepare("UPDATE users SET password_hash = ?, role = 'ADMIN', active = 1, must_change_password = 1, session_version = session_version + 1 WHERE id = ?")
                 ->execute([hash_password_local('admin123'), (int)$adminId]);
             db()->prepare('DELETE FROM login_attempts WHERE username = ?')->execute(['admin']);
         }
         db()->exec('INSERT OR IGNORE INTO schema_migrations(version) VALUES(3)');
         db()->prepare('INSERT INTO schema_migrations(version) VALUES(4)')->execute();
+        db_commit();
+    } catch (Throwable $e) {
+        if (db_in_transaction()) {
+            db_rollback();
+        }
+        throw $e;
+    }
+}
+
+/**
+ * Existing installations that still use the documented default admin password
+ * must change it on next sign-in. Accounts that already chose their own
+ * password are left untouched.
+ */
+function flag_default_admin_password_if_needed(): void
+{
+    $admin = db()->prepare('SELECT id, password_hash, must_change_password FROM users WHERE username = ?');
+    $admin->execute(['admin']);
+    $row = $admin->fetch();
+    if ($row && verify_password_local('admin123', (string)$row['password_hash']) && (int)$row['must_change_password'] === 0) {
+        db()->prepare('UPDATE users SET must_change_password = 1, active = 1 WHERE id = ?')
+            ->execute([(int)$row['id']]);
+    }
+}
+
+function mark_default_admin_password_once(): void
+{
+    $applied = (int)db()->query('SELECT COUNT(*) FROM schema_migrations WHERE version = 5')->fetchColumn();
+    if ($applied > 0) {
+        return;
+    }
+
+    db_begin_immediate();
+    try {
+        $applied = (int)db()->query('SELECT COUNT(*) FROM schema_migrations WHERE version = 5')->fetchColumn();
+        if ($applied > 0) {
+            db_commit();
+            return;
+        }
+        flag_default_admin_password_if_needed();
+        db()->prepare('INSERT INTO schema_migrations(version) VALUES(5)')->execute();
         db_commit();
     } catch (Throwable $e) {
         if (db_in_transaction()) {
@@ -1101,11 +1142,12 @@ function init_db(): void
 
     $adminExists = (int)$pdo->query('SELECT COUNT(*) FROM users WHERE username = "admin"')->fetchColumn();
     if ($adminExists === 0) {
-        $stmt = $pdo->prepare('INSERT INTO users(username, full_name, password_hash, role, branch, must_change_password) VALUES(?,?,?,?,?,0)');
+        $stmt = $pdo->prepare('INSERT INTO users(username, full_name, password_hash, role, branch, must_change_password) VALUES(?,?,?,?,?,1)');
         $stmt->execute(['admin', 'System Administrator', hash_password_local('admin123'), 'ADMIN', 'Main']);
     }
     record_admin_password_migration_once();
     restore_default_admin_password_once();
+    mark_default_admin_password_once();
     if ((int)$pdo->query('SELECT COUNT(*) FROM branches')->fetchColumn() === 0) {
         $pdo->prepare('INSERT INTO branches(name, location, phone) VALUES(?,?,?)')->execute(['Main', COMPANY_LOCATION, '']);
     }
@@ -1133,7 +1175,7 @@ function session_current_user(): ?array
         return null;
     }
 
-    $stmt = db()->prepare('SELECT id, username, full_name, role, branch, session_version FROM users WHERE id = ? AND active = 1');
+    $stmt = db()->prepare('SELECT id, username, full_name, role, branch, session_version, must_change_password FROM users WHERE id = ? AND active = 1');
     $stmt->execute([(int)$sessionUser['id']]);
     $row = $stmt->fetch();
     if (!$row) {
@@ -1162,6 +1204,7 @@ function session_current_user(): ?array
         'role' => (string)$row['role'],
         'branch' => (string)$row['branch'],
         'session_version' => (int)$row['session_version'],
+        'must_change_password' => !empty($row['must_change_password']),
     ];
     $_SESSION['user'] = $user;
     return $user;
@@ -1221,6 +1264,90 @@ function audit(string $actor, string $action, string $details = ''): void
     db()->prepare('INSERT INTO audit_logs(actor, action, details) VALUES(?,?,?)')->execute([$actor, $action, $details]);
 }
 
+function backup_unlink_file(string $path): bool
+{
+    for ($attempt = 0; $attempt < 5; $attempt++) {
+        if (!file_exists($path)) {
+            return true;
+        }
+        if (@unlink($path)) {
+            return true;
+        }
+        clearstatcache(true, $path);
+        if (!file_exists($path)) {
+            return true;
+        }
+        if ($attempt < 4) {
+            usleep(100000);
+        }
+    }
+    return !file_exists($path);
+}
+
+function backup_rename_file(string $from, string $to): bool
+{
+    for ($attempt = 0; $attempt < 5; $attempt++) {
+        if (@rename($from, $to)) {
+            return true;
+        }
+        clearstatcache(true, $from);
+        clearstatcache(true, $to);
+        if (!file_exists($from) && file_exists($to)) {
+            return true;
+        }
+        if ($attempt < 4) {
+            usleep(100000);
+        }
+    }
+    return false;
+}
+
+/**
+ * Copy a database file (plus any non-empty WAL sidecar) to a working path so
+ * validation and restore never create SQLite sidecars inside data/backups.
+ */
+function backup_copy_database(string $source, string $destination): void
+{
+    if (!is_file($source) || !is_readable($source)) {
+        throw new RuntimeException('That file is not a readable Dukani POS backup.');
+    }
+    foreach ([$destination, $destination . '-wal', $destination . '-shm'] as $path) {
+        backup_unlink_file($path);
+    }
+    if (!@copy($source, $destination)) {
+        throw new RuntimeException('That file could not be read from the backup folder.');
+    }
+    $wal = $source . '-wal';
+    if (is_file($wal) && (int)filesize($wal) > 0) {
+        if (!@copy($wal, $destination . '-wal')) {
+            throw new RuntimeException('That file could not be read from the backup folder.');
+        }
+    }
+}
+
+/**
+ * Turn a copied snapshot into a self-contained rollback-journal database and
+ * remove any WAL sidecars left by opening it.
+ */
+function backup_convert_to_delete_journal(string $path): void
+{
+    $handle = null;
+    try {
+        $handle = new SQLite3($path);
+        $handle->enableExceptions(true);
+        $handle->exec('PRAGMA journal_mode = DELETE');
+    } finally {
+        if ($handle instanceof SQLite3) {
+            $handle->close();
+        }
+        foreach ([$path . '-wal', $path . '-shm'] as $sidecar) {
+            if (is_file($sidecar)) {
+                backup_unlink_file($sidecar);
+            }
+        }
+    }
+}
+
 function create_backup(string $label = 'manual'): string
 {
     if (!class_exists('SQLite3')) {
@@ -1230,6 +1357,7 @@ function create_backup(string $label = 'manual'): string
         mkdir(BACKUP_PATH, 0775, true);
     }
     db_close();
+    gc_collect_cycles();
     $live = new SQLite3(DB_PATH);
     $live->exec('PRAGMA wal_checkpoint(FULL)');
     $live->close();
@@ -1239,6 +1367,7 @@ function create_backup(string $label = 'manual'): string
     $source->backup($backup);
     $backup->close();
     $source->close();
+    backup_convert_to_delete_journal($file);
     return $file;
 }
 
@@ -1328,13 +1457,14 @@ function backup_auto_maybe(): void
  * replaced. Runs before the pre-restore safety copy so a bad upload cannot
  * consume a backup slot or leave a half-restored database.
  */
-function backup_validate_file(string $path): void
+function backup_validate_open(string $path): void
 {
     $required = ['users', 'products', 'sales', 'sale_items', 'app_settings'];
     try {
-        $probe = new SQLite3($path, SQLITE3_OPEN_READONLY);
+        $probe = new SQLite3($path);
+        $probe->enableExceptions(true);
         try {
-            $integrity = @$probe->querySingle('PRAGMA integrity_check');
+            $integrity = $probe->querySingle('PRAGMA integrity_check');
             if (strtolower((string)$integrity) !== 'ok') {
                 throw new RuntimeException('That backup failed its integrity check and was not restored.');
             }
@@ -1348,6 +1478,9 @@ function backup_validate_file(string $path): void
                     throw new RuntimeException('That file is not a complete Dukani POS backup (missing ' . $table . ').');
                 }
             }
+            if ($stmt instanceof SQLite3Stmt) {
+                $stmt->close();
+            }
         } finally {
             $probe->close();
         }
@@ -1358,37 +1491,235 @@ function backup_validate_file(string $path): void
     }
 }
 
+function backup_validate_file(string $path): void
+{
+    if (!is_file($path) || !is_readable($path)) {
+        throw new RuntimeException('That file is not a readable Dukani POS backup.');
+    }
+    $probePath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'dukani_backup_probe_' . bin2hex(random_bytes(8)) . '.sqlite3';
+    try {
+        backup_copy_database($path, $probePath);
+        try {
+            backup_convert_to_delete_journal($probePath);
+        } catch (Throwable $e) {
+            throw new RuntimeException('That file is not a readable Dukani POS backup.');
+        }
+        backup_validate_open($probePath);
+    } finally {
+        foreach ([$probePath, $probePath . '-wal', $probePath . '-shm'] as $sidecar) {
+            backup_unlink_file($sidecar);
+        }
+    }
+}
+
+/**
+ * Keep the restoring admin's credentials and session valid after a snapshot
+ * from another time (or another installation) is put in place.
+ *
+ * @param array<string, mixed> $admin
+ */
+function backup_reconcile_admin(array $admin): void
+{
+    $username = (string)($admin['username'] ?? '');
+    if ($username === '') {
+        return;
+    }
+    $stmt = db()->prepare('SELECT id FROM users WHERE username = ? LIMIT 1');
+    $stmt->execute([$username]);
+    $existingId = $stmt->fetchColumn();
+    $fullName = (string)($admin['full_name'] ?? 'System Administrator');
+    $passwordHash = (string)($admin['password_hash'] ?? '');
+    $role = (string)($admin['role'] ?? 'ADMIN');
+    $branch = (string)($admin['branch'] ?? 'Main');
+    $mustChange = !empty($admin['must_change_password']) ? 1 : 0;
+    $sessionVersion = (int)($admin['session_version'] ?? 0);
+    if ($existingId !== false) {
+        db()->prepare('UPDATE users SET full_name = ?, password_hash = ?, role = ?, branch = ?, active = 1, must_change_password = ?, session_version = ? WHERE id = ?')
+            ->execute([$fullName, $passwordHash, $role, $branch, $mustChange, $sessionVersion, (int)$existingId]);
+        $userId = (int)$existingId;
+    } else {
+        $preservedId = (int)($admin['id'] ?? 0);
+        $idFree = $preservedId > 0 && (int)db()->query('SELECT COUNT(*) FROM users WHERE id = ' . $preservedId)->fetchColumn() === 0;
+        if ($idFree) {
+            db()->prepare('INSERT INTO users(id, username, full_name, password_hash, role, branch, active, must_change_password, session_version) VALUES(?,?,?,?,?,?,?,?,?)')
+                ->execute([$preservedId, $username, $fullName, $passwordHash, $role, $branch, 1, $mustChange, $sessionVersion]);
+            $userId = $preservedId;
+        } else {
+            db()->prepare('INSERT INTO users(username, full_name, password_hash, role, branch, active, must_change_password, session_version) VALUES(?,?,?,?,?,?,?,?)')
+                ->execute([$username, $fullName, $passwordHash, $role, $branch, 1, $mustChange, $sessionVersion]);
+            $userId = (int)db()->lastInsertId();
+        }
+    }
+
+    if (session_status() === PHP_SESSION_ACTIVE && isset($_SESSION['user']) && is_array($_SESSION['user'])) {
+        $_SESSION['user'] = [
+            'id' => $userId,
+            'username' => $username,
+            'full_name' => (string)($admin['full_name'] ?? 'System Administrator'),
+            'role' => (string)($admin['role'] ?? 'ADMIN'),
+            'branch' => (string)($admin['branch'] ?? 'Main'),
+            'session_version' => (int)($admin['session_version'] ?? 0),
+            'must_change_password' => !empty($admin['must_change_password']),
+        ];
+    }
+}
+
 /**
  * Restore a backup over the live database, keeping a safety copy first.
+ *
+ * The restored snapshot supplies business data, while installation-level state
+ * (licensing, setup/branding, security config) and the current admin's
+ * credentials/session are carried over so a restore cannot lock the operator
+ * out or revert an activated license. The replacement is staged and rolled
+ * back automatically if anything fails.
  */
-function backup_restore(string $name): string
+function backup_restore(string $name, ?array $preserveUser = null): string
 {
     if (!class_exists('SQLite3')) {
         throw new RuntimeException('The SQLite3 PHP extension is required to restore backups.');
     }
     $path = backup_path_for($name);
     backup_validate_file($path);
-    db_close();
-    $safety = create_backup('pre_restore');
 
-    $live = new SQLite3(DB_PATH);
-    $live->exec('PRAGMA wal_checkpoint(TRUNCATE)');
-    $live->close();
-    foreach ([DB_PATH . '-wal', DB_PATH . '-shm'] as $sidecar) {
-        if (is_file($sidecar)) {
-            @unlink($sidecar);
+    $preserveKeys = [
+        'install_id',
+        'license_key', 'license_revoked', 'license_last_checkin',
+        'license_last_seen_at', 'license_clock_tampered', 'license_restore_migrated',
+        'trial_started_at',
+        'setup_completed',
+        'company_name', 'company_email', 'company_location', 'company_phone',
+        'company_tagline', 'receipt_footer', 'brand_color', 'logo_path',
+        'backup_auto_enabled', 'backup_keep',
+        'session_timeout_minutes', 'role_permissions',
+    ];
+    $preservedSettings = [];
+    foreach ($preserveKeys as $key) {
+        $value = settings_get($key, null);
+        if ($value !== null) {
+            $preservedSettings[$key] = $value;
         }
     }
 
-    $source = new SQLite3($path, SQLITE3_OPEN_READONLY);
-    $destination = new SQLite3(DB_PATH);
-    $source->backup($destination);
-    $destination->close();
-    $source->close();
+    $preservedAdmin = null;
+    if (is_array($preserveUser) && !empty($preserveUser['id'])) {
+        $adminStmt = db()->prepare('SELECT id, username, full_name, password_hash, role, branch, active, must_change_password, session_version FROM users WHERE id = ? LIMIT 1');
+        $adminStmt->execute([(int)$preserveUser['id']]);
+        $adminRow = $adminStmt->fetch();
+        if ($adminRow) {
+            $preservedAdmin = $adminRow;
+        }
+        // Release the statement handle so it cannot keep the PDO connection open.
+        unset($adminStmt, $adminRow);
+    }
 
-    init_db();
-    settings_set('backup_last_at', gmdate('c'));
-    return $safety;
+    $staging = DB_PATH . '.restore_' . bin2hex(random_bytes(6)) . '.tmp';
+    $rollback = DB_PATH . '.rollback_' . bin2hex(random_bytes(6)) . '.tmp';
+    $swapped = false;
+    $liveMoved = false;
+    $keepRollback = false;
+    try {
+        backup_copy_database($path, $staging);
+        backup_convert_to_delete_journal($staging);
+        backup_validate_open($staging);
+
+        $safety = create_backup('pre_restore');
+        db_close();
+        gc_collect_cycles();
+
+        foreach ([DB_PATH . '-wal', DB_PATH . '-shm'] as $sidecar) {
+            if (is_file($sidecar) && !backup_unlink_file($sidecar)) {
+                throw new RuntimeException('Could not replace the live database. Close any other copy of the app and try again.');
+            }
+        }
+        foreach ([$rollback, $rollback . '-wal', $rollback . '-shm'] as $sidecar) {
+            backup_unlink_file($sidecar);
+        }
+
+        $hadLive = is_file(DB_PATH);
+        if ($hadLive) {
+            if (!backup_rename_file(DB_PATH, $rollback)) {
+                throw new RuntimeException('Could not replace the live database. Close any other copy of the app and try again.');
+            }
+            $liveMoved = true;
+        }
+        if (!backup_rename_file($staging, DB_PATH)) {
+            $restored = true;
+            if ($liveMoved) {
+                $restored = backup_rename_file($rollback, DB_PATH);
+                if ($restored) {
+                    $liveMoved = false;
+                } else {
+                    $keepRollback = true;
+                    app_log('Restore could not put the original database back; preserved rollback file at ' . $rollback);
+                }
+            }
+            throw new RuntimeException($restored
+                ? 'Could not install the backup database. The live data was left unchanged.'
+                : 'Could not install the backup database. The original database was preserved for recovery.');
+        }
+        $swapped = true;
+        $liveMoved = false;
+        foreach ([$staging . '-wal', $staging . '-shm'] as $sidecar) {
+            backup_unlink_file($sidecar);
+        }
+
+        // A restored snapshot predates the credential migrations. Mark them
+        // applied so old snapshots do not reset the admin password again.
+        db()->exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
+        db()->exec('INSERT OR IGNORE INTO schema_migrations(version) VALUES(3),(4),(5)');
+        init_db();
+
+        foreach ($preservedSettings as $key => $value) {
+            settings_set($key, $value);
+        }
+        if ($preservedAdmin !== null) {
+            backup_reconcile_admin($preservedAdmin);
+        } else {
+            flag_default_admin_password_if_needed();
+        }
+        settings_set('backup_last_at', gmdate('c'));
+        if (is_file($rollback)) {
+            backup_unlink_file($rollback);
+        }
+        return $safety;
+    } catch (Throwable $e) {
+        if ($swapped) {
+            try {
+                db_close();
+                gc_collect_cycles();
+                foreach ([DB_PATH . '-wal', DB_PATH . '-shm'] as $sidecar) {
+                    if (is_file($sidecar)) {
+                        backup_unlink_file($sidecar);
+                    }
+                }
+                if (!backup_unlink_file(DB_PATH)) {
+                    $keepRollback = is_file($rollback);
+                    app_log('Restore rollback could not remove the staged live database.');
+                } elseif (is_file($rollback)) {
+                    if (backup_rename_file($rollback, DB_PATH)) {
+                        $swapped = false;
+                        $liveMoved = false;
+                    } else {
+                        $keepRollback = true;
+                        app_log('Restore rollback could not be moved back into place: ' . $e->getMessage());
+                    }
+                }
+            } catch (Throwable $rollbackError) {
+                $keepRollback = is_file($rollback);
+                app_log('Restore rollback failed: ' . $rollbackError->getMessage());
+            }
+        }
+        throw $e;
+    } finally {
+        foreach ([$staging, $staging . '-wal', $staging . '-shm'] as $stagedPath) {
+            backup_unlink_file($stagedPath);
+        }
+        if (!$keepRollback) {
+            foreach ([$rollback, $rollback . '-wal', $rollback . '-shm'] as $rollbackPath) {
+                backup_unlink_file($rollbackPath);
+            }
+        }
+    }
 }
 
 function receipt_no(): string

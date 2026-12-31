@@ -96,6 +96,12 @@ try {
     $login = Invoke-RestMethod -Uri "${base}?action=login" -Method Post -Body $loginBody -ContentType 'application/json' -WebSession $session
     $headers = @{ 'X-CSRF-Token' = $login.csrf }
     Assert 'login response includes license' ($login.license.state -eq 'trial' -and $login.license.valid -eq $true)
+    Assert 'fresh install admin must change the default password' ($login.user.must_change_password -eq $true)
+
+    $changeBody = @{ current_password = 'admin123'; new_password = 'LicenseGateAdmin123!'; confirm_password = 'LicenseGateAdmin123!' } | ConvertTo-Json
+    $changed = Invoke-RestMethod -Uri "${base}?action=change_password" -Method Post -Body $changeBody -ContentType 'application/json' -WebSession $session -Headers $headers
+    Assert 'default admin can choose a new password' ($changed.ok -eq $true)
+    if ($changed.csrf) { $headers['X-CSRF-Token'] = $changed.csrf }
 
     $dashboard = Invoke-RestMethod -Uri "${base}?action=dashboard" -Method Post -Body '{}' -ContentType 'application/json' -WebSession $session -Headers $headers
     Assert 'licensed trial can reach dashboard' ($null -ne $dashboard.today)
@@ -144,6 +150,40 @@ try {
     Set-LicenseSetting @("trial_started_at=$nowStamp", 'license_clock_tampered=0', "license_last_seen_at=$nowStamp")
     $restored = Invoke-RestMethod -Uri "${base}?action=dashboard" -Method Post -Body '{}' -ContentType 'application/json' -WebSession $session -Headers $headers
     Assert 'dashboard works again after clock flag is cleared' ($null -ne $restored.today)
+
+    # A forced password change must remain possible while the license is expired.
+    Set-LicenseSetting @("trial_started_at=$oldTrialStamp", 'license_clock_tampered=0', "license_last_seen_at=$nowStamp")
+    $resetBody = @{ id = $login.user.id; password = 'TempAdmin123!' } | ConvertTo-Json
+    $reset = Invoke-RestMethod -Uri "${base}?action=reset_user_password" -Method Post -Body $resetBody -ContentType 'application/json' -WebSession $session -Headers $headers
+    Assert 'admin reset works while unlicensed' ($reset.temporary_password -eq 'TempAdmin123!')
+    $tempSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+    $tempLogin = Invoke-RestMethod -Uri "${base}?action=login" -Method Post -Body (@{ username = 'admin'; password = 'TempAdmin123!' } | ConvertTo-Json) -ContentType 'application/json' -WebSession $tempSession
+    Assert 'temporary admin password requires a change' ($tempLogin.user.must_change_password -eq $true)
+    $tempHeaders = @{ 'X-CSRF-Token' = $tempLogin.csrf }
+    $tempGateStatus = 0
+    $tempGateBody = ''
+    try {
+        Invoke-WebRequest -Uri "${base}?action=dashboard" -Method Post -Body '{}' -ContentType 'application/json' -WebSession $tempSession -Headers $tempHeaders -UseBasicParsing | Out-Null
+        $tempGateStatus = 200
+    } catch {
+        $tempGateStatus = [int]$_.Exception.Response.StatusCode
+        $tempGateBody = Read-ErrorBody $_
+    }
+    Assert 'password-change gate runs before license gate' ($tempGateStatus -eq 403 -and $tempGateBody -match 'PASSWORD_CHANGE_REQUIRED') "status=$tempGateStatus body=$tempGateBody"
+    $finalChangeBody = @{ current_password = 'TempAdmin123!'; new_password = 'LicenseGateFinal123!'; confirm_password = 'LicenseGateFinal123!' } | ConvertTo-Json
+    $finalChanged = Invoke-RestMethod -Uri "${base}?action=change_password" -Method Post -Body $finalChangeBody -ContentType 'application/json' -WebSession $tempSession -Headers $tempHeaders
+    Assert 'password change stays reachable while unlicensed' ($finalChanged.ok -eq $true)
+    if ($finalChanged.csrf) { $tempHeaders['X-CSRF-Token'] = $finalChanged.csrf }
+    $expiredStatus = 0
+    $expiredBody = ''
+    try {
+        Invoke-WebRequest -Uri "${base}?action=dashboard" -Method Post -Body '{}' -ContentType 'application/json' -WebSession $tempSession -Headers $tempHeaders -UseBasicParsing | Out-Null
+        $expiredStatus = 200
+    } catch {
+        $expiredStatus = [int]$_.Exception.Response.StatusCode
+        $expiredBody = Read-ErrorBody $_
+    }
+    Assert 'license gate applies after the password change completes' ($expiredStatus -eq 402 -and $expiredBody -match 'LICENSE_REQUIRED') "status=$expiredStatus body=$expiredBody"
 } finally {
     if ($server -and -not $server.HasExited) {
         Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue

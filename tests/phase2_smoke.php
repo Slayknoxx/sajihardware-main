@@ -49,6 +49,7 @@ $cleanup = static function () use ($tmp): void {
 
 try {
     init_db();
+    check('new installations require the default admin password to change', (int)db()->query("SELECT must_change_password FROM users WHERE username='admin'")->fetchColumn() === 1);
 
     // Branding profile defaults and overrides.
     $company = company_profile();
@@ -140,13 +141,25 @@ try {
     db()->prepare('DELETE FROM schema_migrations WHERE version=4')->execute();
     init_db();
     $admin = db()->query("SELECT password_hash, must_change_password, session_version FROM users WHERE username='admin'")->fetch();
-    check('default admin login is restored to admin123', verify_password_local('admin123', (string)$admin['password_hash']) && (int)$admin['must_change_password'] === 0);
+    check('default admin login is restored to admin123 with a forced change', verify_password_local('admin123', (string)$admin['password_hash']) && (int)$admin['must_change_password'] === 1);
     check('default admin restore bumps the session version', (int)$admin['session_version'] === $sessionBefore + 1);
     $restoredAdminHash = (string)$admin['password_hash'];
     db()->prepare('UPDATE users SET password_hash=?, must_change_password=0 WHERE username=?')->execute([hash_password_local('Changed-admin-password'), 'admin']);
     init_db();
     check('default admin login restore runs only once', verify_password_local('Changed-admin-password', (string)db()->query("SELECT password_hash FROM users WHERE username='admin'")->fetchColumn()));
     check('new installations seed the default admin login', verify_password_local('admin123', (string)$restoredAdminHash));
+
+    // Upgrading an existing install that still uses admin123 forces a change,
+    // while a custom password is left alone.
+    db()->prepare('UPDATE users SET password_hash=?, must_change_password=0 WHERE username=?')->execute([hash_password_local('admin123'), 'admin']);
+    db()->prepare('DELETE FROM schema_migrations WHERE version=5')->execute();
+    init_db();
+    check('existing installs using admin123 are forced to change it', (int)db()->query("SELECT must_change_password FROM users WHERE username='admin'")->fetchColumn() === 1);
+    db()->prepare('UPDATE users SET password_hash=?, must_change_password=0 WHERE username=?')->execute([hash_password_local('Changed-admin-password'), 'admin']);
+    db()->prepare('DELETE FROM schema_migrations WHERE version=5')->execute();
+    init_db();
+    $admin = db()->query("SELECT password_hash, must_change_password FROM users WHERE username='admin'")->fetch();
+    check('existing installs with a custom password keep it', verify_password_local('Changed-admin-password', (string)$admin['password_hash']) && (int)$admin['must_change_password'] === 0);
 
     // Reset helpers.
     check('temporary password is long enough', strlen(generate_temp_password()) >= 10);

@@ -42,8 +42,8 @@ Dukani POS is a local web-based point-of-sale system for shops. It uses PHP, HTM
 - Cart, discount, cash/M-Pesa/card/cheque/credit/mixed payment methods, VAT-inclusive totals, sale hold, proforma print, checkout, stock deduction, and receipt printing.
 - Branded receipts using the configured company profile and logo (default
   `public/assets/dukani-logo.png`).
-- Admin, Manager, and Employee login roles.
-- Admin user creation, employee records, branches, customers, suppliers, expenses, reports, sync queue, audit logs, and backups.
+- Admin, Manager, and Employee login roles, with a forced password-change screen for the default admin password and for new/reset temporary passwords.
+- Admin user creation, employee records, branches, customers, suppliers, expenses, reports, sync queue, audit logs, and backups. Backup restore is staged with automatic rollback and preserves the active license, setup/branding, security settings, and restoring admin session.
 - Business analytics with selectable periods, comparisons, revenue trends, top products and cashiers, payment mix, inventory, expenses, sales mix, customers, and eTIMS compliance.
 - VAT Return card with taxable sales, output VAT, input VAT from purchases and stock expenses, VAT payable or credit, the 20th-of-next-month filing date, and CSV export for Admins and Managers.
 - Collapsible sidebar that remembers its state and switches to an icon rail on narrow or split windows.
@@ -87,9 +87,11 @@ Username: admin
 Password: admin123
 ```
 
-For security, change this default password immediately after your first sign-in.
-Existing installations are restored to the default login once on upgrade, and
-new installations are seeded with it. To set or recover a password from the
+The default password is temporary: on the first sign-in the app requires you to
+choose your own password (at least 10 characters) before any other action is
+available. Existing installations still using `admin123` are flagged
+automatically, and newly created accounts and admin/CLI password resets must also
+choose a new password on next sign-in. To set or recover a password from the
 machine that stores the database, run:
 
 ```powershell

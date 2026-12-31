@@ -68,7 +68,8 @@ try {
     check('CLI reset confirms the account', str_contains($stdout, 'Password reset for admin'), $stdout);
     $hash = (string)db()->query('SELECT password_hash FROM users WHERE username="admin"')->fetchColumn();
     check('CLI reset sets the supplied password', password_verify('NewSecret123!', $hash));
-    check('CLI reset does not force a password change', (int)db()->query('SELECT must_change_password FROM users WHERE username="admin"')->fetchColumn() === 0);
+    check('CLI reset forces a password change', (int)db()->query('SELECT must_change_password FROM users WHERE username="admin"')->fetchColumn() === 1);
+    check('CLI reset tells the user to choose a new password', str_contains($stdout, 'must choose a new password'), $stdout);
     check('CLI reset bumps the session version', (int)db()->query('SELECT session_version FROM users WHERE username="admin"')->fetchColumn() === $initialSessionVersion + 1);
     db_close();
 
@@ -78,6 +79,7 @@ try {
     check('generated password is long enough', strlen($generated) >= 10, $generated);
     $hash = (string)db()->query('SELECT password_hash FROM users WHERE username="admin"')->fetchColumn();
     check('generated password is stored', password_verify($generated, $hash));
+    check('generated CLI password forces a password change', (int)db()->query('SELECT must_change_password FROM users WHERE username="admin"')->fetchColumn() === 1);
     db_close();
 
     [$code, $stdout, $stderr] = run_reset(['--user=missing-user'], $tmp);

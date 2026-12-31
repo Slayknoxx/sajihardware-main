@@ -115,7 +115,8 @@ Dukani POS $version - portable build
 3. Initialize the admin password once:
    - bundled PHP: php\php.exe -c php-runtime.ini tools\reset_password.php --user=admin
    - system PHP:  php -c php-runtime.ini tools\reset_password.php --user=admin
-   The command prints a strong temporary password once; keep it private.
+   The command prints a strong temporary password once; sign in with it and
+   choose your own password when prompted, then keep it private.
 
 Data is stored in the data folder next to this file. Back it up regularly.
 If port 8000 is already in use, the launcher automatically tries 8001-8010.

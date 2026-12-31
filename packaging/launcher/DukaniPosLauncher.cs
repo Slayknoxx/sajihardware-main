@@ -29,9 +29,7 @@ namespace DukaniPos
 
         // The page sends a heartbeat every 2 seconds. Give a reload or a second
         // open tab enough time to prove the app is still open after a goodbye.
-        private const double GoodbyeGraceSeconds = 6.0;
-        // Fallback for a crashed/killed browser that never sent a goodbye.
-        private const double StaleHeartbeatSeconds = 120.0;
+        private const double GoodbyeGraceSeconds = 15.0;
 
         private static IntPtr jobHandle = IntPtr.Zero;
 
@@ -299,8 +297,11 @@ namespace DukaniPos
                         if (heartbeat > goodbye)
                         {
                             // A reload or another open tab is still alive:
-                            // extend the shutdown grace period.
-                            WriteTimestamp(goodbyeFile, now);
+                            // cancel the shutdown request and return to normal
+                            // supervision instead of staying in a short grace
+                            // period for the rest of the session.
+                            TryDelete(goodbyeFile);
+                            goodbye = 0;
                         }
                         else if (now - goodbye >= GoodbyeGraceSeconds)
                         {
@@ -308,13 +309,11 @@ namespace DukaniPos
                             break;
                         }
                     }
-                    else if (heartbeat <= 0 || now - heartbeat >= StaleHeartbeatSeconds)
-                    {
-                        // No page ever checked in, or the browser died without
-                        // sending a goodbye.
-                        KillQuietly(server.Id);
-                        break;
-                    }
+                    // Do not stop the server for a missed heartbeat alone:
+                    // background tabs can be throttled/frozen and long PHP
+                    // requests can delay heartbeats, which would otherwise kill
+                    // an operation mid-flight. Closing the page still sends a
+                    // goodbye, and --stop remains the explicit shutdown path.
 
                     System.Threading.Thread.Sleep(250);
                 }

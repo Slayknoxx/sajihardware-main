@@ -65,7 +65,7 @@ try {
         exit(1);
     }
 
-    db()->prepare('UPDATE users SET password_hash = ?, must_change_password = 0, session_version = session_version + 1 WHERE id = ?')
+    db()->prepare('UPDATE users SET password_hash = ?, must_change_password = 1, session_version = session_version + 1 WHERE id = ?')
         ->execute([hash_password_local($password), (int)$account['id']]);
     db()->prepare('DELETE FROM login_attempts WHERE username = ?')->execute([$username]);
     audit('cli', 'PASSWORD_RESET_CLI', (string)$account['username']);
@@ -76,7 +76,7 @@ try {
     } else {
         echo "The supplied password is active.\n";
     }
-    echo "The password is active immediately. Keep it private and change it after signing in.\n";
+    echo "You must choose a new password when you sign in.\n";
     exit(0);
 } catch (Throwable $e) {
     fwrite(STDERR, 'Password reset failed: ' . $e->getMessage() . "\n");

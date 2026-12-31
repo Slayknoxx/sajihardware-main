@@ -1,6 +1,51 @@
 let csrfToken = '';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const api = (action, data, method = 'POST') => fetch(`../api.php?action=${action}`, {method, headers:{'Content-Type':'application/json', ...(csrfToken ? {'X-CSRF-Token':csrfToken} : {})}, body:data ? JSON.stringify(data) : undefined}).then(async r=>{const j=await r.json(); if(!r.ok){const error=new Error(j.error||'Request failed'); error.code=j.code; error.license=j.license; throw error;} return j});
+let sessionExpiryHandled = false;
+function handleSessionExpired(message){
+  if (sessionExpiryHandled) return;
+  sessionExpiryHandled = true;
+  toast(message || 'Your session expired. Reloading to sign in again.');
+  setTimeout(() => location.reload(), 900);
+}
+async function api(action, data, method = 'POST'){
+  let response;
+  try {
+    response = await fetch(`../api.php?action=${action}`, {
+      method,
+      headers: {'Content-Type':'application/json', ...(csrfToken ? {'X-CSRF-Token':csrfToken} : {})},
+      body: data ? JSON.stringify(data) : undefined,
+      cache: 'no-store',
+    });
+  } catch (networkError) {
+    const error = new Error('Cannot reach the local server. Make sure Dukani POS is still running, then try again.');
+    error.code = 'NETWORK';
+    throw error;
+  }
+  const raw = await response.text();
+  let payload = {};
+  if (raw) {
+    try {
+      payload = JSON.parse(raw);
+    } catch (parseError) {
+      payload = { error: raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || `Request failed (${response.status})` };
+    }
+  }
+  if (!response.ok) {
+    const error = new Error(payload.error || `Request failed (${response.status})`);
+    error.code = payload.code;
+    error.license = payload.license;
+    error.status = response.status;
+    if (payload.code === 'PASSWORD_CHANGE_REQUIRED') showPasswordChange();
+    if (response.status === 401 && !['login', 'logout', 'me'].includes(action)) {
+      handleSessionExpired('Your session ended. Reloading to sign in again.');
+    }
+    if (payload.code === 'CSRF' && action !== 'login') {
+      handleSessionExpired('Your session security token expired. Reloading the page.');
+    }
+    throw error;
+  }
+  return payload;
+}
 const state = {user:null, permissions:{}, pages:[], products:[], cart:[], page:'dashboard', license:null, company:null, setupCompleted:true, checkoutKey:null, checkoutPayload:null, auditPage:1, people:{customers:[],suppliers:[]}, cashEntries:[], staff:{employees:[],branches:[]}, customerOptions:[], returnSale:null, poLines:[]};
 const PAYMENT_METHODS = ['Cash', 'M-Pesa', 'Card', 'Cheque', 'Credit'];
 const money = n => `KES ${Number(n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}`;
@@ -111,6 +156,10 @@ async function boot(){
     state.pages = me.pages || [];
     if (me.user && me.user.id) {
       state.user = me.user;
+      if (state.user.must_change_password) {
+        showPasswordChange();
+        return;
+      }
       showApp();
       maybeShowSetup();
       return;
@@ -152,12 +201,17 @@ function startConnectionMonitor(){
 function canViewSales(){
   return ['ADMIN','MANAGER'].includes(state.user?.role);
 }
+function canManageReturns(){
+  return ['ADMIN','MANAGER'].includes(state.user?.role);
+}
 function applyRoleVisibility(){
   const canManageProducts = ['ADMIN','MANAGER'].includes(state.user?.role);
   qs('#productForm')?.classList.toggle('hidden', !canManageProducts);
   qs('#restockPanel')?.classList.toggle('hidden', !canManageProducts);
   qs('#stockMovementsPanel')?.classList.toggle('hidden', !canManageProducts);
+  qs('#purchaseOrdersPanel')?.classList.toggle('hidden', !canManageProducts);
   qs('#recentSalesPanel')?.classList.toggle('hidden', !canViewSales());
+  qs('#returnsPanel')?.classList.toggle('hidden', !canManageReturns());
   const isAdmin = state.user?.role === 'ADMIN';
   qsa('.admin-only').forEach(element => element.classList.toggle('hidden', !isAdmin));
 }
@@ -184,6 +238,19 @@ function maybeShowSetup(){
   if (state.setupCompleted || state.user?.role !== 'ADMIN') return;
   const modal = qs('#setupWizard');
   if (modal) modal.classList.remove('hidden');
+}
+function showPasswordChange(){
+  qs('#login')?.classList.add('hidden');
+  qs('#app')?.classList.add('hidden');
+  qs('#setupWizard')?.classList.add('hidden');
+  const modal = qs('#passwordChangeModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  const form = qs('#passwordChangeForm');
+  if (form) {
+    form.reset();
+    form.elements['current_password']?.focus();
+  }
 }
 function renderLicenseBanner(){
   const banner = qs('#licenseBanner');
@@ -317,7 +384,9 @@ async function loadSales(){
     const salesRows = (await api('list&table=sales', null, 'GET')).rows;
     renderSalesHistory(salesRows, '#salesHistoryTable');
   }
-  await Promise.all([refreshCustomerOptions('#customerSelect'), refreshReturnsPanel(), refreshShiftPanel()]);
+  const panelLoads = [refreshCustomerOptions('#customerSelect'), refreshShiftPanel()];
+  if (canManageReturns()) panelLoads.push(refreshReturnsPanel());
+  await Promise.all(panelLoads);
 }
 async function refreshCustomerOptions(selector){
   const target = qs(selector);
@@ -619,6 +688,21 @@ async function printReceipt(id){
       <p>${esc(company.footer || 'Thank you for shopping with ' + (company.name || 'us') + '.')}</p>
     </div>`;
   document.body.appendChild(div); window.print(); div.remove();
+}
+function printProforma(){
+  if (!state.cart.length) throw new Error('Add products to the cart before printing a proforma.');
+  const subtotal = state.cart.reduce((sum, item) => sum + Number(item.price) * Number(item.qty), 0);
+  const discount = Math.min(Math.max(0, Number(qs('#discount').value) || 0), subtotal);
+  const total = Math.max(0, subtotal - discount);
+  const company = state.company || {};
+  const customer = qs('#customerName')?.value.trim() || 'Walk-in Customer';
+  const items = state.cart.map(item => `<tr><td>${esc(item.name)}</td><td>${esc(item.qty)}</td><td>${money(item.price)}</td><td>${money(Number(item.price) * Number(item.qty))}</td></tr>`).join('');
+  const div = document.createElement('section');
+  div.className = 'receipt-print';
+  div.innerHTML = `<div class="receipt-shell quotation-receipt"><img class="receipt-logo" src="${esc(company.logo)}"><h2>${esc(company.name)}</h2><p>${esc(company.location)}<br>${esc(company.email)}${company.phone ? `<br>${esc(company.phone)}` : ''}</p><h3>PROFORMA INVOICE</h3><p>Date: <b>${esc(receiptDate(new Date()))}</b></p><p>Customer: <b>${esc(customer)}</b></p><table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amt</th></tr></thead><tbody>${items}</tbody></table><div class="receipt-divider"></div><p>Subtotal: ${money(subtotal)}<br>Discount: ${money(discount)}<br>Total: <b>${money(total)}</b></p><div class="receipt-divider"></div><p>This is a proforma quotation and not an official tax receipt.</p></div>`;
+  const previousTitle = document.title;
+  document.title = 'Proforma Invoice';
+  document.body.appendChild(div); window.print(); div.remove(); document.title = previousTitle;
 }
 function nextProductSku(products = state.products){
   let highest = 0;
@@ -1772,22 +1856,19 @@ async function deleteUser(id){
     toast(error.message);
   }
 }
+let tempPasswordReloadOnClose = false;
 async function resetUserPassword(id){
-  if (!window.confirm('Generate a temporary password? The user will be signed out and must sign in again.')) return;
+  if (!window.confirm('Generate a temporary password? The user will be signed out and must choose a new password on next sign-in.')) return;
   try {
     const r = await api('reset_user_password', {id});
     const selfReset = id === state.user?.id;
+    tempPasswordReloadOnClose = selfReset;
     const target = qs('#tempPasswordText');
     if (target) target.textContent = `${r.full_name || r.username} (${r.username}): ${r.temporary_password}`;
     qs('#tempPasswordModal')?.classList.remove('hidden');
-    if (selfReset) {
-      qs('#tempPasswordCloseBtn').onclick = () => location.reload();
-    } else {
-      qs('#tempPasswordCloseBtn').onclick = () => qs('#tempPasswordModal').classList.add('hidden');
-      await loadAdmin();
-    }
-    if (selfReset) toast('Your password was reset. Sign in again with the new password.');
-    else toast('Password reset');
+    if (!selfReset) await loadAdmin();
+    if (selfReset) toast('Your password was reset. Sign in with the temporary password and choose a new one.');
+    else toast('Password reset. The user must choose a new password on next sign-in.');
   } catch (error) {
     toast(error.message);
   }
@@ -2004,9 +2085,38 @@ qs('#loginForm').onsubmit=async e=>{
     state.license = result.license || state.license;
     state.company = result.company || state.company;
     state.setupCompleted = result.setup_completed !== false;
+    if (state.user?.must_change_password) {
+      showPasswordChange();
+      return;
+    }
     showApp();
     maybeShowSetup();
   }catch(err){toast(err.message)}
+};
+qs('#passwordChangeForm').onsubmit=async e=>{
+  e.preventDefault();
+  const data = formData(e.target);
+  if (data.new_password !== data.confirm_password) {
+    toast('The new passwords do not match');
+    return;
+  }
+  try {
+    const result = await api('change_password', data);
+    csrfToken = result.csrf || csrfToken;
+    state.user.must_change_password = false;
+    state.user.session_version = Number(state.user.session_version || 0) + 1;
+    qs('#passwordChangeModal').classList.add('hidden');
+    e.target.reset();
+    toast('Password updated');
+    showApp();
+    maybeShowSetup();
+  } catch (err) {
+    toast(err.message);
+  }
+};
+qs('#passwordChangeLogoutBtn').onclick=async()=>{
+  try { await api('logout'); } catch (err) { /* reload anyway */ }
+  location.reload();
 };
 qs('#activateLicenseBtn').onclick=async()=>{
   const key = qs('#licenseKeyInput').value.trim();
@@ -2034,7 +2144,7 @@ qs('#autoBackupToggle').onchange=async e=>{
     toast(e.target.checked ? 'Automatic backups enabled' : 'Automatic backups disabled');
   }catch(error){ e.target.checked = !e.target.checked; toast(error.message); }
 };
-qs('#logoutBtn').onclick=async()=>{await api('logout'); location.reload()};
+qs('#logoutBtn').onclick=async()=>{try{await api('logout'); location.reload();}catch(error){toast(error.message);setTimeout(()=>location.reload(),800);}};
 qs('#paymentMethod').onchange = renderCart;
 qs('#customerSelect').onchange = () => {
   const select = qs('#customerSelect');
@@ -2119,8 +2229,8 @@ qs('#adminCustomerEditForm').onsubmit = async event => {
 };
 qs('#productSearch').oninput=renderProducts; qs('#discount').oninput=renderCart; qs('#amountPaid').oninput=renderCart;
 qs('#clearCart').onclick=()=>{state.cart=[];renderCart()}; qs('#checkoutBtn').onclick=()=>checkout().catch(e=>toast(e.message));
-qs('#holdSale').onclick=async()=>{await api('hold_sale',{cart:state.cart, customer_name:qs('#customerName').value}); state.cart=[]; renderCart(); toast('Sale held')};
-qs('#proforma').onclick=()=>window.print();
+qs('#holdSale').onclick=async()=>{if(!state.cart.length) return toast('Add products to the cart before holding a sale'); try{await api('hold_sale',{cart:state.cart, customer_name:qs('#customerName').value}); state.cart=[]; renderCart(); await loadSales(); toast('Sale held');}catch(error){toast(error.message);}};
+qs('#proforma').onclick=()=>{try{printProforma();}catch(error){toast(error.message);}};
 qs('#newSupplierBtn').onclick=()=>{qs('#newSupplierFields').classList.toggle('hidden'); if(!qs('#newSupplierFields').classList.contains('hidden')) qs('#newSupplierName').focus()};
 qs('#productForm').onsubmit=async e=>{e.preventDefault(); try{const data=formData(e.target); if(!qs('#newSupplierFields').classList.contains('hidden')){const supplier=await api('create_supplier',{name:qs('#newSupplierName').value,phone:qs('#newSupplierPhone').value,email:qs('#newSupplierEmail').value,kra_pin:qs('#newSupplierKraPin').value}); data.supplier_id=supplier.id;} const created=await api('save_product', data); e.target.reset(); qs('#newSupplierFields').classList.add('hidden'); syncImageFieldPair('productImagePath', 'productImagePreview'); syncImageFieldPair('productBarcodeImagePath', 'productBarcodeImagePreview'); await loadProducts(); toast(`Product added (${created.sku || data.sku})`)}catch(err){toast(err.message)}};
 qs('#restockForm').onsubmit=async e=>{
@@ -2167,7 +2277,7 @@ document.addEventListener('click', event=>{
   if(button.dataset.viewSale) viewSaleReceipt(+button.dataset.viewSale).catch(error=>toast(error.message));
 });
 qsa('.simpleForm').forEach(f=>f.onsubmit=async e=>{e.preventDefault(); try{await api(`save_simple&table=${f.dataset.table}`, formData(f)); f.reset(); if (f.id === 'cashMovementForm') syncCashMovementCategory(); await openPage(state.page); if (f.dataset.table === 'cash_transactions') await refreshShiftPanel(); toast('Saved')}catch(err){toast(err.message)}});
-qs('#userForm').onsubmit=async e=>{e.preventDefault(); try{await api('create_user', formData(e.target)); e.target.reset(); await loadAdmin(); toast('User created')}catch(err){toast(err.message)}};
+qs('#userForm').onsubmit=async e=>{e.preventDefault(); try{await api('create_user', formData(e.target)); e.target.reset(); await loadAdmin(); toast('User created. They must choose a new password on first sign-in.')}catch(err){toast(err.message)}};
 qs('#resetBusinessForm').onsubmit=async e=>{e.preventDefault(); if(!window.confirm('This will permanently delete all business data. Continue?')) return; try{await api('reset_business_data',formData(e.target));e.target.reset();await openPage('dashboard');toast('Business data reset. User accounts were preserved.')}catch(err){toast(err.message)}};
 qs('#productEditCancel').onclick=closeProductEditor;
 qs('#productEditModal').onclick=e=>{ if(e.target===qs('#productEditModal')) closeProductEditor(); };
@@ -2284,15 +2394,15 @@ document.addEventListener('input', event => {
   syncImagePreview(input, input.dataset.imagePathPreview);
 });
 qs('#brandingForm').onsubmit=async e=>{e.preventDefault(); try{await saveSetup(e.target,false);}catch(err){toast(err.message)}};
-qs('#tempPasswordCloseBtn').onclick=()=>qs('#tempPasswordModal').classList.add('hidden');
+qs('#tempPasswordCloseBtn').onclick=()=>{qs('#tempPasswordModal').classList.add('hidden'); if(tempPasswordReloadOnClose){tempPasswordReloadOnClose=false; location.reload();}};
 qs('#importTemplateBtn').onclick=()=>downloadImportTemplate().catch(err=>toast(err.message));
 qs('#importPreviewBtn').onclick=()=>previewImport().catch(err=>toast(err.message));
 qs('#importCommitBtn').onclick=()=>commitImport().catch(err=>toast(err.message));
 qs('#importFile').onchange=()=>{importCsv='';qs('#importCommitBtn').disabled=true;qs('#importPreviewResult').innerHTML='';};
 qs('#importType').onchange=()=>{importCsv='';qs('#importCommitBtn').disabled=true;qs('#importPreviewResult').innerHTML='';};
 qs('#importMode').onchange=()=>{importCsv='';qs('#importCommitBtn').disabled=true;qs('#importPreviewResult').innerHTML='';};
-qs('#backupBtn').onclick=async()=>toast('Backup created: '+(await api('backup')).file);
-qs('#retryBtn').onclick=async()=>{await api('retry_sync'); await loadReports(); toast('Sync queue updated')};
+qs('#backupBtn').onclick=async()=>{try{const r=await api('backup'); await loadBackups(); toast('Backup created: '+r.file);}catch(error){toast(error.message);}};
+qs('#retryBtn').onclick=async()=>{try{await api('retry_sync'); await loadReports(); toast('Sync queue updated');}catch(error){toast(error.message);}};
 qsa('#analyticsPeriodTabs button').forEach(button=>button.onclick=()=>{
   analyticsState.period=button.dataset.period;
   analyticsState.start='';
@@ -2323,6 +2433,10 @@ window.addEventListener('pagehide', () => {
   try {
     fetch('../api.php?action=goodbye', {method:'GET', cache:'no-store', credentials:'same-origin', keepalive:true}).catch(()=>{});
   } catch (e) {}
+});
+window.addEventListener('unhandledrejection', event => {
+  const message = event.reason?.message || 'Something went wrong. Please try again.';
+  toast(message);
 });
 initSidebar();
 boot().catch(e=>toast(e.message));

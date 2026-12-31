@@ -136,7 +136,7 @@ try {
     Assert 'import preview counts rows' ($preview.row_count -eq 1 -and $preview.insert -eq 1) "row_count=$($preview.row_count) insert=$($preview.insert)"
     Assert 'import preview has no errors' (@($preview.errors).Count -eq 0)
 
-    # 15. Admin password reset signs out the target without forcing a password change
+    # 15. New users and temporary reset passwords must be changed before use
     $resetUsername = 'smoke_reset_' + (Get-Random -Minimum 10000 -Maximum 99999)
     $resetUserId = $null
     try {
@@ -150,25 +150,54 @@ try {
         $resetSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
         $initialLoginBody = @{ username = $resetUsername; password = 'InitialPass123!' } | ConvertTo-Json
         $initialLogin = Invoke-RestMethod -Uri "${base}?action=login" -Method Post -Body $initialLoginBody -ContentType 'application/json' -WebSession $resetSession
-        Assert 'reset test user can sign in directly' ($initialLogin.user.username -eq $resetUsername)
+        Assert 'reset test user can sign in with the initial password' ($initialLogin.user.username -eq $resetUsername)
+        Assert 'new user must change the initial password' ($initialLogin.user.must_change_password -eq $true)
+        $employeeHeaders = @{ 'X-CSRF-Token' = $initialLogin.csrf }
+        $gateStatus = 0
+        $gateBody = ''
+        try {
+            Invoke-WebRequest -Uri "${base}?action=dashboard" -Method Post -Body '{}' -ContentType 'application/json' -WebSession $resetSession -Headers $employeeHeaders -UseBasicParsing | Out-Null
+            $gateStatus = 200
+        } catch {
+            $gateStatus = [int]$_.Exception.Response.StatusCode
+            $gateBody = Read-ErrorBody $_
+        }
+        Assert 'new user is blocked by the password-change gate' ($gateStatus -eq 403 -and $gateBody -match 'PASSWORD_CHANGE_REQUIRED') "status=$gateStatus body=$gateBody"
+
+        $changed = Invoke-RestMethod -Uri "${base}?action=change_password" -Method Post -Body (@{ current_password = 'InitialPass123!'; new_password = 'EmployeeNewPass123!'; confirm_password = 'EmployeeNewPass123!' } | ConvertTo-Json) -ContentType 'application/json' -WebSession $resetSession -Headers $employeeHeaders
+        Assert 'new user can choose a new password' ($changed.ok -eq $true)
+        if ($changed.csrf) { $employeeHeaders['X-CSRF-Token'] = $changed.csrf }
 
         $employeeLicenseStatus = 0
+        $employeeLicenseBody = ''
         try {
-            Invoke-WebRequest -Uri "${base}?action=license_activate" -Method Post -Body (@{ key = 'not-a-license' } | ConvertTo-Json) -ContentType 'application/json' -WebSession $resetSession -Headers @{ 'X-CSRF-Token' = $initialLogin.csrf } -UseBasicParsing | Out-Null
+            Invoke-WebRequest -Uri "${base}?action=license_activate" -Method Post -Body (@{ key = 'not-a-license' } | ConvertTo-Json) -ContentType 'application/json' -WebSession $resetSession -Headers $employeeHeaders -UseBasicParsing | Out-Null
             $employeeLicenseStatus = 200
         } catch {
             $employeeLicenseStatus = [int]$_.Exception.Response.StatusCode
+            $employeeLicenseBody = Read-ErrorBody $_
         }
-        Assert 'employees cannot activate a license' ($employeeLicenseStatus -eq 403) "status=$employeeLicenseStatus"
+        Assert 'employees cannot activate a license after changing password' ($employeeLicenseStatus -eq 403 -and $employeeLicenseBody -match 'permission') "status=$employeeLicenseStatus body=$employeeLicenseBody"
 
         $reset = Invoke-RestMethod -Uri "${base}?action=reset_user_password" -Method Post -Body (@{ id = $resetUserId } | ConvertTo-Json) -ContentType 'application/json' -WebSession $session -Headers $headers
         Assert 'password reset returns a temporary password' ($reset.temporary_password.Length -ge 10)
         $afterReset = Invoke-RestMethod -Uri "${base}?action=me" -WebSession $resetSession
         Assert 'password reset invalidates the old session' ($null -eq $afterReset.user)
 
+        $tempSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
         $tempLoginBody = @{ username = $resetUsername; password = $reset.temporary_password } | ConvertTo-Json
-        $tempLogin = Invoke-RestMethod -Uri "${base}?action=login" -Method Post -Body $tempLoginBody -ContentType 'application/json' -WebSession (New-Object Microsoft.PowerShell.Commands.WebRequestSession)
-        Assert 'temporary password works without a forced change' ($tempLogin.user.username -eq $resetUsername)
+        $tempLogin = Invoke-RestMethod -Uri "${base}?action=login" -Method Post -Body $tempLoginBody -ContentType 'application/json' -WebSession $tempSession
+        Assert 'temporary password works and forces a change' ($tempLogin.user.username -eq $resetUsername -and $tempLogin.user.must_change_password -eq $true)
+        $tempGateStatus = 0
+        $tempGateBody = ''
+        try {
+            Invoke-WebRequest -Uri "${base}?action=dashboard" -Method Post -Body '{}' -ContentType 'application/json' -WebSession $tempSession -Headers @{ 'X-CSRF-Token' = $tempLogin.csrf } -UseBasicParsing | Out-Null
+            $tempGateStatus = 200
+        } catch {
+            $tempGateStatus = [int]$_.Exception.Response.StatusCode
+            $tempGateBody = Read-ErrorBody $_
+        }
+        Assert 'temporary password is blocked by the password-change gate' ($tempGateStatus -eq 403 -and $tempGateBody -match 'PASSWORD_CHANGE_REQUIRED') "status=$tempGateStatus body=$tempGateBody"
     } finally {
         if ($resetUserId) {
             try {
