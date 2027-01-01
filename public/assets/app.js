@@ -698,12 +698,6 @@ async function printReceipt(id, receiptPayload){
   const s=r.sale;
   const items = (r.items || []).map(i=>`<tr><td>${esc(i.product_name)}</td><td>${esc(i.quantity)}</td><td>${money(i.unit_price)}</td><td>${money(i.total)}</td></tr>`).join('');
   
-  // Generate QR code URL if not present
-  let qrUrl = s.etims_qr_url;
-  if (!qrUrl && s.etims_qr_code) {
-    qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(s.etims_qr_code);
-  }
-  
   const div=document.createElement('section'); div.className='receipt-print';
   const company = r.company || state.company || {};
   div.innerHTML=`
@@ -722,8 +716,6 @@ async function printReceipt(id, receiptPayload){
       <p>Subtotal: ${money(s.subtotal)}<br>Discount: ${money(s.discount)}<br>VAT: ${money(s.tax)}<br>Total: <b>${money(s.total)}</b></p>
       <p>Payment: <b>${esc(s.payment_method)}</b>${s.payment_method === 'Cash' ? `<br>Paid: ${money(s.amount_paid)}<br>Change: ${money(s.change_due)}` : `<br>Paid: ${money(s.amount_paid)}`}</p>
       <div class="receipt-divider"></div>
-      ${qrUrl ? `<div style="text-align: center; margin: 10px 0;"><img src="${esc(qrUrl)}" style="max-width: 200px; height: auto;" alt="KRA QR Code"></div>` : ''}
-      ${s.etims_unique_id ? `<p style="text-align: center; font-size: 10px;">ETIMS ID: ${esc(s.etims_unique_id)}</p>` : ''}
       <p>${esc(company.footer || 'Thank you for shopping with ' + (company.name || 'us') + '.')}</p>
     </div>`;
   document.body.appendChild(div); window.print(); div.remove();
@@ -941,16 +933,12 @@ function renderProductTable(rows){
   if (!rows.length) return '<p class="muted">No products yet.</p>';
   const canEdit = ['ADMIN','MANAGER'].includes(state.user?.role);
   const showCost = !!state.permissions['cost.view'];
-  return `<table><thead><tr><th>SKU</th><th>Product</th><th>Stock</th>${showCost?'<th>Buying</th>':''}<th>Selling</th><th>VAT</th><th>Branch</th><th>Supplier</th>${canEdit?'<th>Action</th>':''}</tr></thead><tbody>${rows.map(p=>{
+  return `<table><thead><tr><th>SKU</th><th>Product</th><th>Stock</th>${showCost?'<th>Buying</th>':''}<th>Selling</th><th>Branch</th><th>Supplier</th>${canEdit?'<th>Action</th>':''}</tr></thead><tbody>${rows.map(p=>{
     const stock = Number(p.quantity) || 0;
     const low = stock <= (Number(p.reorder_level) || 0);
     const meta = [p.category, p.brand].filter(Boolean).map(esc).join(' · ');
-    return `<tr><td>${esc(p.sku||'')}</td><td><b>${esc(p.name||'')}</b><br><small class="muted">${meta}</small></td><td class="${low?'stock-low':''}">${stock}${low?' <small>low</small>':''}</td>${showCost?`<td>${money(p.buying_price)}</td>`:''}<td>${money(p.selling_price)}</td><td>${vatLabel(p.vat_rate)}</td><td>${esc(p.branch||'Main')}</td><td>${esc(p.supplier_name||'Unassigned')}</td>${canEdit?`<td><button class="secondary" type="button" data-edit-product="${p.id}">Edit</button> <button class="danger" type="button" data-delete-product="${p.id}">Delete</button></td>`:''}</tr>`;
+    return `<tr><td>${esc(p.sku||'')}</td><td><b>${esc(p.name||'')}</b><br><small class="muted">${meta}</small></td><td class="${low?'stock-low':''}">${stock}${low?' <small>low</small>':''}</td>${showCost?`<td>${money(p.buying_price)}</td>`:''}<td>${money(p.selling_price)}</td><td>${esc(p.branch||'Main')}</td><td>${esc(p.supplier_name||'Unassigned')}</td>${canEdit?`<td><button class="secondary" type="button" data-edit-product="${p.id}">Edit</button> <button class="danger" type="button" data-delete-product="${p.id}">Delete</button></td>`:''}</tr>`;
   }).join('')}</tbody></table>`;
-}
-function vatLabel(rate){
-  const percent = Number(rate || 0) * 100;
-  return `${Number(percent.toFixed(2))}%`;
 }
 function openProductEditor(id){
   const product = (state.products || []).find(item => Number(item.id) === Number(id));
@@ -972,7 +960,6 @@ function openProductEditor(id){
   form.elements['supplier_id'].value = product.supplier_id ?? '';
   form.elements['buying_price'].value = product.buying_price ?? '';
   form.elements['selling_price'].value = product.selling_price ?? '';
-  form.elements['vat_rate'].value = product.vat_rate ?? '';
   form.elements['reorder_level'].value = product.reorder_level ?? 0;
   const showCost = !!state.permissions['cost.view'];
   qs('#productBuyingWrap').classList.toggle('hidden', !showCost);
@@ -1590,19 +1577,6 @@ function renderAnalytics(d){
     ${renderDebtorsTable(d.receivables.debtors_list)}
   </section>`);
 
-  const compliance = d.compliance;
-  sections.push(`<section class="panel compliance-section">
-    <h2>Compliance</h2>
-    <div class="compliance-strip">
-      <div><span>eTIMS unfiled</span><strong>${Number(compliance.pending)}</strong><small>${Number(compliance.pending) === 0 ? 'Nothing pending' : 'Completed sales awaiting filing'}</small></div>
-      <div><span>Filed</span><strong>${Number(compliance.filed)}</strong></div>
-      <div><span>Failed</span><strong>${Number(compliance.failed)}</strong></div>
-      <div><span>Exempt</span><strong>${Number(compliance.exempted)}</strong></div>
-      <div><span>Open backlog</span><strong>${Number(compliance.backlog.count)}</strong><small>${compliance.backlog.oldest_days === null ? 'No open backlog' : `Oldest ${Number(compliance.backlog.oldest_days)} day(s)`}</small></div>
-      <div><span>VAT collected</span><strong>${money(money_.vat)}</strong><small>Included in revenue</small></div>
-    </div>
-  </section>`);
-
   qs('#analyticsBody').innerHTML = sections.join('');
   qsa('[data-analytics-expense-edit]').forEach(button => button.onclick = () => openCashEntryEditor(button.dataset.source, +button.dataset.analyticsExpenseEdit, d.expenses.entries));
 }
@@ -1716,7 +1690,6 @@ async function adminLoadProduct(){
   form.elements['supplier_id'].value = p.supplier_id ?? '';
   form.elements['buying_price'].value = p.buying_price ?? '';
   form.elements['selling_price'].value = p.selling_price ?? '';
-  form.elements['vat_rate'].value = p.vat_rate ?? '';
   form.elements['quantity'].value = p.quantity ?? 0;
   form.elements['supplied_quantity'].value = p.supplied_quantity ?? 0;
   form.elements['reorder_level'].value = p.reorder_level ?? 0;

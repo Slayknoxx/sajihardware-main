@@ -20,10 +20,9 @@ $pricingNote = $staticExport
     : ($mode === 'demo' ? 'Preview mode: checkout is simulated until a payment gateway is connected.' : 'Secure checkout · M-Pesa, Visa & Mastercard');
 
 $faqs = [
-    ['Do I need the internet to use it?', 'No. Every sale, product and report lives in a local SQLite database on your shop computer, so checkout keeps working through any outage. Internet is only needed for optional services like KRA eTIMS submission and card payments.'],
+    ['Do I need the internet to use it?', 'No. Every sale, product and report lives in a local SQLite database on your shop computer, so checkout keeps working through any outage. Internet is only needed for optional services like card payments.'],
     ['What computer do I need?', 'Any Windows 10 or 11 PC or laptop with 4 GB RAM and 2 GB free disk space. A USB barcode scanner and a 58 mm or 80 mm thermal receipt printer are optional but recommended. No server, no monthly hosting and no technical setup.'],
     ['Is this a subscription?', 'No. You buy a one-off licence and own it. The price includes a set period of free updates (6, 12 or 24 months depending on the plan). After that you can keep using your version forever, or renew updates and support at a discount.'],
-    ['Can it handle KRA eTIMS?', 'Yes. The POS supports VSCU/eTIMS device registration, signed receipts and submissions, and keeps an eTIMS compliance view in analytics. Our team configures it with your KRA PIN as an add-on because every taxpayer device has its own credentials.'],
     ['Can I import my existing stock?', 'Yes. Import products, customers and suppliers from CSV with a preview before anything is written. Duplicate handling is built in, and you can update prices without ever overwriting stock. Enterprise plans include done-for-you migration from Excel or your old POS.'],
     ['Does it work with multiple tills and branches?', 'Business covers up to three tills and Enterprise covers unlimited tills and branches, each with its own stock and sales views. If your tills need to share live data over a network, talk to us before buying and we will plan the right setup for your shop.'],
     ['What happens to my data if I stop using it?', 'It is your data, in your shop. You can export products, customers, suppliers, sales, cash flow and analytics to CSV at any time, and take a full database backup from inside the app.'],
@@ -34,7 +33,7 @@ $faqs = [
 $stats = [
     ['value' => '100%', 'label' => 'Local & offline-first'],
     ['value' => '4-in-1', 'label' => 'Cash, M-Pesa, card, credit'],
-    ['value' => 'eTIMS', 'label' => 'KRA-ready receipts'],
+    ['value' => 'VAT', 'label' => 'Built-in VAT returns'],
     ['value' => '1-click', 'label' => 'Windows installer'],
 ];
 
@@ -45,8 +44,7 @@ $features = [
     ['truck', 'Purchasing without the paperwork', 'Raise purchase orders with per-line costs, receive partially, auto-post supplier credit, then pay suppliers and track the balance.'],
     ['users', 'Customer credit, under control', 'Save customers with balances, settle payments oldest-first, and see receivables ageing before it becomes a problem.'],
     ['clock', 'Cash shifts that balance', 'Open a shift with a float, close it with declared cash, and instantly see expected cash versus variance for every cashier.'],
-    ['chart', 'Reports that answer real questions', 'Revenue trends, top products and cashiers, payment mix, gross profit, expenses, inventory and per-branch performance — with CSV exports.'],
-    ['receipt', 'KRA eTIMS / VSCU ready', 'Signed, encrypted receipts and compliance reporting built in. Add eTIMS configuration and we set it up with your KRA PIN.'],
+    ['chart', 'Reports that answer real questions', 'Revenue trends, top products and cashiers, payment mix, gross profit, expenses, inventory and per-branch performance - with CSV exports.'],
     ['roles', 'The right access for every role', 'Admin, Manager and Employee logins. Employees see sales and the catalogue, not your costs, customers or dashboard.'],
     ['spark', 'Your brand, not ours', 'Company name, logo, colours, contacts and receipt footer are yours. White-label the app shell and every printed receipt.'],
     ['refresh', 'Returns done properly', 'Record a return against the original receipt line, restock automatically, choose the refund method, and keep an audit trail.'],
@@ -65,13 +63,13 @@ $steps = [
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= h($config['product']) ?> — Point of sale for Kenyan shops &amp; supermarkets</title>
-<meta name="description" content="Offline-first Windows POS built for Kenyan shops and supermarkets: barcode checkout, stock control, customer credit, cash shifts, analytics and KRA eTIMS. One-off licence from Ksh 19,500.">
+<meta name="description" content="Offline-first Windows POS built for Kenyan shops and supermarkets: barcode checkout, stock control, customer credit, cash shifts and analytics. One-off licence from Ksh 19,500.">
 <meta name="theme-color" content="#101d24">
 <link rel="canonical" href="<?= h(site_url()) ?>">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="<?= h($config['product']) ?>">
 <meta property="og:title" content="<?= h($config['product']) ?> — run your shop or supermarket from one screen">
-<meta property="og:description" content="Offline-first POS for Kenyan shops and supermarkets. Barcode checkout, stock, credit, cash shifts, analytics and KRA eTIMS. One-off licence, no monthly fees.">
+<meta property="og:description" content="Offline-first POS for Kenyan shops and supermarkets. Barcode checkout, stock, credit, cash shifts and analytics. One-off licence, no monthly fees.">
 <meta property="og:url" content="<?= h(site_url()) ?>">
 <meta property="og:image" content="<?= h(site_url('assets/img/shot-sales.png')) ?>">
 <meta name="twitter:card" content="summary_large_image">
@@ -135,7 +133,7 @@ $steps = [
             <div class="hero-copy">
                 <p class="eyebrow"><span class="pulse"></span> Built in a Kenyan shop</p>
                 <h1>Run your whole shop or supermarket from <span class="accent">one screen.</span></h1>
-                <p class="lede">Dukani POS is the offline-first point of sale for shops and supermarkets — barcode checkout, stock, supplier orders, customer credit, cash shifts and KRA eTIMS, in one fast Windows app.</p>
+                <p class="lede">Dukani POS is the offline-first point of sale for shops and supermarkets — barcode checkout, stock, supplier orders, customer credit and cash shifts, in one fast Windows app.</p>
                 <div class="hero-cta">
                     <button class="btn btn-primary btn-lg" type="button" data-buy="business">
                         Get your licence <?= icon('arrow', 'ico sm') ?>
@@ -495,7 +493,7 @@ $steps = [
             <h3>Good to know</h3>
             <span><?= icon('shield', 'ico xs') ?> Local data, no cloud lock-in</span>
             <span><?= icon('windows', 'ico xs') ?> Windows 10 &amp; 11</span>
-            <span><?= icon('receipt', 'ico xs') ?> eTIMS-ready receipts</span>
+            <span><?= icon('receipt', 'ico xs') ?> 16% VAT receipts</span>
         </div>
     </div>
     <div class="shell footer-bottom">
@@ -505,7 +503,7 @@ $steps = [
             <a href="legal.php?doc=refunds">Refunds</a>
             <a href="legal.php?doc=privacy">Privacy</a>
         </span>
-        <span>Prices in KES. eTIMS and gateway fees are charged by their providers.</span>
+        <span>Prices in KES. Payment gateway fees are charged by their providers.</span>
     </div>
 </footer>
 

@@ -83,13 +83,13 @@ function csv_export_file(array $user, string $type, array $filters = []): array
             }
             array_push(
                 $headers,
-                'selling_price', 'vat_rate', 'quantity', 'reorder_level', 'warehouse',
+                'selling_price', 'quantity', 'reorder_level', 'warehouse',
                 'branch', 'supplier_id', 'supplier', 'supplied_quantity', 'created_at'
             );
             $select = $canViewCost ? 'p.buying_price, ' : '';
             $products = $pdo->query(
                 "SELECT p.id, p.sku, p.barcode, p.name, p.category, p.brand, {$select}
-                        p.selling_price, p.vat_rate, p.quantity, p.reorder_level, p.warehouse,
+                        p.selling_price, p.quantity, p.reorder_level, p.warehouse,
                         p.branch, p.supplier_id, COALESCE(s.name, '') supplier,
                         p.supplied_quantity, p.created_at
                  FROM products p LEFT JOIN suppliers s ON s.id = p.supplier_id

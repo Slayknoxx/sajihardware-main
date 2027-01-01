@@ -33,11 +33,10 @@ backups, and the companion sales website in `site/`.
 14. [Settings](#14-settings)
 15. [Printer and Barcode Scanner](#15-printer-and-barcode-scanner)
 16. [Command-Line Tools and Recovery](#16-command-line-tools-and-recovery)
-17. [KRA eTIMS / VSCU Integration](#17-kra-etims--vscu-integration)
-18. [Sales Website (`site/`)](#18-sales-website-site)
-19. [Building an Installer or Portable ZIP](#19-building-an-installer-or-portable-zip)
-20. [Security Checklist](#20-security-checklist)
-21. [Troubleshooting](#21-troubleshooting)
+17. [Sales Website (`site/`)](#17-sales-website-site)
+18. [Building an Installer or Portable ZIP](#18-building-an-installer-or-portable-zip)
+19. [Security Checklist](#19-security-checklist)
+20. [Troubleshooting](#20-troubleshooting)
 
 ---
 
@@ -51,7 +50,7 @@ backups, and the companion sales website in `site/`.
 | Database | SQLite (bundled with PHP; no separate database server needed) |
 | Browser | Current Edge, Chrome, or Firefox |
 | Hardware (optional) | USB barcode scanner (keyboard-wedge), receipt printer |
-| Internet | Optional. Only needed for KRA eTIMS submission or online hosting |
+| Internet | Optional. Only needed for online hosting or card payments |
 
 The app stores its data in:
 
@@ -160,13 +159,6 @@ built-in defaults.
 | `LICENSE_GRACE_DAYS` | Grace period after a license expires (default 7) |
 | `LICENSE_SERVER_URL` | Optional hybrid check-in server; blank works fully offline (`run-pos.bat` defaults local runs to `http://127.0.0.1:8020`) |
 | `LICENSE_CHECKIN_HOURS` | Hours between optional check-ins (default 24) |
-| `ETIMS_ENABLED` | `true` to enable KRA eTIMS submission |
-| `KRA_PIN` | Your KRA PIN |
-| `VSCU_SERIAL` | VSCU device serial |
-| `VSCU_VERIFICATION_KEY` | VSCU verification key from KRA |
-| `VSCU_DEVICE_ID` | Device/location identifier |
-| `ETIMS_SANDBOX` | `true` for the KRA sandbox |
-| `ETIMS_BASE_URL` | eTIMS API base URL |
 
 Company name, logo, colours, and receipt details are **not** set in `.env` —
 configure them in the app under **Settings → Business profile & branding**.
@@ -375,8 +367,7 @@ Fill in the **Add product** form:
   (JPG, PNG, WebP, or GIF, maximum 2 MB). The path input, Upload button, and
   preview stay inline in a compact field.
 - Warehouse, Branch
-- Buying price, Selling price (required)
-- VAT rate (required; `0.16` = 16%)
+- Buying price, Selling price (required). All products use the fixed 16% VAT rate.
 - Stock quantity (required), Reorder level
 - Supplier (optional — or create a new supplier inline)
 
@@ -385,8 +376,8 @@ Click **Add product**.
 ### 6.2 Edit and Delete a Product (Admin/Manager)
 
 - **Edit** changes SKU, barcode, name, category, brand, product image, barcode
-  image, warehouse, branch, supplier, selling price, VAT rate, and reorder
-  level. Buying price is shown only to roles with cost-view permission. Older
+  image, warehouse, branch, supplier, selling price, and reorder level.
+  Buying price is shown only to roles with cost-view permission. Older
   products keep their existing category value even if it is not in the dropdown
   list.
 - Stock quantity is **not** changed by Edit — use Restock.
@@ -505,7 +496,6 @@ Report sections include:
 - Returns refunded
 - By-branch sales table
 - Receivables and ageing buckets
-- eTIMS compliance strip
 
 The **VAT Return** card at the top of Analytics follows the selected period:
 
@@ -786,28 +776,12 @@ php -c .\php-runtime.ini site\tests\site_smoke.php
 
 ---
 
-## 17. KRA eTIMS / VSCU Integration
-
-KRA eTIMS submission is **optional** and disabled by default. To enable it:
-
-1. Set `ETIMS_ENABLED=true` in `.env`.
-2. Fill in `KRA_PIN`, `VSCU_SERIAL`, `VSCU_VERIFICATION_KEY`, `VSCU_DEVICE_ID`,
-   and `ETIMS_BASE_URL`. Set `ETIMS_SANDBOX=true` while testing.
-3. Placeholder values cause startup validation to fail with a clear error.
-4. Receipts include VAT breakdown, eTIMS identifiers and QR codes when enabled.
-
-VAT is inclusive in the total by default:
-`VAT = Total / 1.16 × 0.16`. See `ETIMS_SETUP_GUIDE.txt` and
-`README_ETIMS.txt` for details.
-
----
-
-## 18. Sales Website (`site/`)
+## 17. Sales Website (`site/`)
 
 The `site/` folder is a separate one-page storefront for selling Dukani POS. It
 is **not** part of the POS installer.
 
-### 18.1 Preview Locally
+### 17.1 Preview Locally
 
 ```powershell
 $env:PHP_INI_SCAN_DIR=""
@@ -818,7 +792,7 @@ Open <http://127.0.0.1:8000>. By default it runs in `demo` payment mode, which
 completes checkout instantly and issues a licence key. Demo mode is blocked off
 localhost unless `ALLOW_DEMO=true`.
 
-### 18.2 Deploy to a Domain
+### 17.2 Deploy to a Domain
 
 1. Upload the contents of `site/` to your host's web root (for example
    `public_html/`). PHP 8.1+ with `pdo_sqlite`, `curl`, and `mbstring` is enough.
@@ -837,7 +811,7 @@ localhost unless `ALLOW_DEMO=true`.
 5. Point `DOWNLOAD_FILE` at the installer kept **outside** the web root.
 6. Never leave `PAYMENT_MODE=demo` on a live domain.
 
-### 18.3 Payment Modes
+### 17.3 Payment Modes
 
 | Mode | Behaviour |
 | --- | --- |
@@ -849,7 +823,7 @@ localhost unless `ALLOW_DEMO=true`.
 Webhook URL for Paystack/Flutterwave: `https://<domain>/webhook.php`.
 Callback URL: `https://<domain>/callback.php`.
 
-### 18.4 Admin Dashboard and Reviews
+### 17.4 Admin Dashboard and Reviews
 
 - Open `https://<domain>/admin.php` and enter `ADMIN_TOKEN` in the sign-in form.
   Do not put the token in a URL.
@@ -860,7 +834,7 @@ Callback URL: `https://<domain>/callback.php`.
 - Reviews can require approval (`REVIEWS_REQUIRE_APPROVAL=true`) and are
   rate-limited per IP.
 
-### 18.5 Licensing Status
+### 17.5 Licensing Status
 
 The sales site admin (`admin.php`) includes a **Licence keys** manager.
 It can generate random keys for each tier (Starter, Business, Enterprise),
@@ -892,7 +866,7 @@ security notes.
 
 ---
 
-## 19. Building an Installer or Portable ZIP
+## 18. Building an Installer or Portable ZIP
 
 From PowerShell in the project root:
 
@@ -922,7 +896,7 @@ Add `-BundlePhp` to include a local PHP runtime.
 
 ---
 
-## 20. Security Checklist
+## 19. Security Checklist
 
 Before going live:
 
@@ -947,7 +921,7 @@ session revalidation and regeneration, path-traversal protection in
 
 ---
 
-## 21. Troubleshooting
+## 20. Troubleshooting
 
 | Problem | What to do |
 | --- | --- |
@@ -962,7 +936,6 @@ session revalidation and regeneration, path-traversal protection in
 | Backup restore rejected | The file failed SQLite integrity or required-table validation, or the live database file was locked. Close other copies of the app and retry with a known-good backup; the current data is left unchanged on failure. Restore preserves your login, license, setup state, and branding. |
 | Receipt printer does not print | Check the browser print dialog and default printer; allow pop-ups for the app. |
 | Barcode scanner types into the wrong place | Click the POS search field first, then scan. |
-| eTIMS startup error | Replace placeholder values in `.env` (`KRA_PIN`, `VSCU_*`, `ETIMS_BASE_URL`). |
 | App runs slowly or analytics times out | Check database size and indexes; run `scripts\check_integrity.php`; keep PHP updated. |
 | Sales site shows demo checkout on live domain | Set `PAYMENT_MODE` to a real gateway and remove `ALLOW_DEMO`. |
 

@@ -178,7 +178,7 @@ For full offline operations:
 - keep Apache running on the machine
 - keep the database file in the project folder
 
-> Note: Cash, M-Pesa, and other direct payment methods are recorded locally and need no internet connection. Optional KRA eTIMS submission requires internet access when enabled.
+> Note: Cash, M-Pesa, and other direct payment methods are recorded locally and need no internet connection. Optional card payments require internet access when enabled.
 
 ---
 
@@ -290,18 +290,9 @@ Open [.env](.env) and set values for:
 - COMPANY_NAME
 - COMPANY_EMAIL
 - COMPANY_LOCATION
-- KRA_PIN
-- ETIMS settings if needed
 - `LICENSE_PUBLIC_KEY` only if you rotate keys (the built-in key ships by default);
   optionally override `LICENSE_TRIAL_DAYS`, `LICENSE_GRACE_DAYS`,
   `LICENSE_SERVER_URL`, and `LICENSE_CHECKIN_HOURS`
-
-Example:
-
-```env
-ETIMS_ENABLED=false
-KRA_PIN=YOUR_KRA_PIN_HERE
-```
 
 Licensing works offline: after the 14-day trial an admin must activate a signed
 license key from **Settings -> License** (or the setup wizard). The private
@@ -453,8 +444,8 @@ ledger. Results are available to administrators under **Admin → System health*
 On the first launch after upgrading, the application applies its versioned
 database migration, which converts existing monetary values to integer cents.
 Take and verify a backup before upgrading; do not manually multiply database
-values. Product CSV prices remain entered in KES, and `vat_rate` is a fraction
-(for example, `0.16` for 16%).
+values. Product CSV prices remain entered in KES, and VAT is fixed at 16%
+(`0.16`) across the application.
 
 For Windows installations, add a daily task in Task Scheduler:
 
@@ -537,6 +528,6 @@ For a shop that needs reliability:
 - use the XAMPP local install as the main offline working environment
 - keep an online VPS copy for remote access and staging
 - use regular SQLite backups
-- configure optional eTIMS submission only on the online environment with proper HTTPS
+- keep the online environment behind proper HTTPS
 
 This gives you strong reliability and a smooth path from local to public deployment.

@@ -864,6 +864,9 @@ function init_db(): void
             closed_at TEXT,
             FOREIGN KEY(opened_by) REFERENCES users(id)
         );
+        CREATE TABLE IF NOT EXISTS receipt_sequence (
+            id INTEGER PRIMARY KEY AUTOINCREMENT
+        );
         CREATE TABLE IF NOT EXISTS sales (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             receipt_no TEXT NOT NULL UNIQUE,
@@ -877,7 +880,6 @@ function init_db(): void
             amount_paid INTEGER NOT NULL DEFAULT 0,
             change_due INTEGER NOT NULL DEFAULT 0,
             status TEXT NOT NULL DEFAULT 'COMPLETED',
-            etims_status TEXT NOT NULL DEFAULT 'PENDING',
             created_by INTEGER NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY(customer_id) REFERENCES customers(id),
@@ -1042,14 +1044,6 @@ function init_db(): void
         'paid_at' => 'TEXT',
         'vat_amount' => 'INTEGER NOT NULL DEFAULT 0',
         'vat_rate' => 'REAL NOT NULL DEFAULT 0.16',
-        'etims_invoice_no' => 'TEXT NOT NULL DEFAULT ""',
-        'etims_error' => 'TEXT NOT NULL DEFAULT ""',
-        'etims_unique_id' => 'TEXT NOT NULL DEFAULT ""',
-        'etims_transaction_id' => 'TEXT NOT NULL DEFAULT ""',
-        'etims_qr_code' => 'TEXT NOT NULL DEFAULT ""',
-        'etims_qr_url' => 'TEXT NOT NULL DEFAULT ""',
-        'kra_pin' => 'TEXT NOT NULL DEFAULT ""',
-        'invoice_type' => 'TEXT NOT NULL DEFAULT "NORMAL"',
         'quotation_id' => 'INTEGER',
         'branch_id' => 'INTEGER',
     ]);
@@ -1744,7 +1738,21 @@ function backup_restore(string $name, ?array $preserveUser = null): string
     }
 }
 
+function receipt_prefix(string $shopName): string
+{
+    preg_match_all('/[\p{L}\p{N}]+/u', str_replace(["'", '’'], '', $shopName), $found);
+    // Company suffixes are not part of how people shorten a shop's name.
+    $words = array_values(array_filter($found[0], static fn (string $w): bool => !in_array(strtolower($w), ['ltd', 'limited', 'co', 'company', 'and'], true)));
+    $take = static fn (string $w, int $n): string => preg_match('/^.{1,' . $n . '}/u', $w, $m) ? $m[0] : '';
+    $initials = count($words) === 1
+        ? $take($words[0], 2)
+        : implode('', array_map(static fn (string $w): string => $take($w, 1), array_slice($words, 0, 4)));
+    return $initials !== '' ? strtoupper($initials) : 'RC';
+}
+
 function receipt_no(): string
 {
-    return 'SH-' . date('Ymd-His') . '-' . random_int(100, 999);
+    // Call inside the sale's transaction: a rolled-back sale releases its number.
+    db()->exec('INSERT INTO receipt_sequence DEFAULT VALUES');
+    return receipt_prefix((string)company_profile()['name']) . '-' . date('Ymd') . '-' . sprintf('%06d', (int)db()->lastInsertId());
 }

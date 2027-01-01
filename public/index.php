@@ -171,7 +171,6 @@ $scriptVersion = APP_VERSION . '-' . (string)@filemtime(__DIR__ . '/assets/app.j
                 <input name="branch" placeholder="Branch" value="Main">
                 <input name="buying_price" type="number" min="0" step="0.01" placeholder="Buying price" required>
                 <input name="selling_price" type="number" min="0" step="0.01" placeholder="Selling price" required>
-                <input name="vat_rate" type="number" min="0" max="1" step="0.01" value="0.16" placeholder="VAT rate (0.16 = 16%)" required>
                 <input name="quantity" type="number" min="0" step="1" placeholder="Stock quantity" required>
                 <input name="reorder_level" type="number" min="0" step="1" placeholder="Reorder level" value="5">
                 <div class="supplier-picker"><select name="supplier_id" id="productSupplier"><option value="">Supplier (optional)</option></select><button id="newSupplierBtn" class="secondary" type="button">New supplier</button></div>
@@ -427,7 +426,6 @@ $scriptVersion = APP_VERSION . '-' . (string)@filemtime(__DIR__ . '/assets/app.j
                     <label>Supplier<select name="supplier_id" id="adminProductSupplier"><option value="">Unassigned</option></select></label>
                     <label>Buying price<input name="buying_price" type="number" min="0" step="0.01" required></label>
                     <label>Selling price<input name="selling_price" type="number" min="0" step="0.01" required></label>
-                    <label>VAT rate<input name="vat_rate" type="number" min="0" max="1" step="0.01" required></label>
                     <label>Stock quantity<input name="quantity" type="number" min="0" step="1" required></label>
                     <label>Supplied quantity<input name="supplied_quantity" type="number" min="0" step="1" required></label>
                     <label>Reorder level<input name="reorder_level" type="number" min="0" step="1"></label>
@@ -690,7 +688,6 @@ $scriptVersion = APP_VERSION . '-' . (string)@filemtime(__DIR__ . '/assets/app.j
             <label>Supplier<select name="supplier_id" id="productEditSupplier"><option value="">Unassigned</option></select></label>
             <label id="productBuyingWrap">Buying price<input name="buying_price" type="number" min="0" step="0.01"></label>
             <label>Selling price<input name="selling_price" type="number" min="0" step="0.01" required></label>
-            <label>VAT rate<input name="vat_rate" type="number" min="0" max="1" step="0.01" required></label>
             <label>Reorder level<input name="reorder_level" type="number" min="0" step="1"></label>
             <label class="product-edit-note">Note<input name="note" maxlength="200" placeholder="Reason for the change (optional)"></label>
         </div>
@@ -798,6 +795,7 @@ $scriptVersion = APP_VERSION . '-' . (string)@filemtime(__DIR__ . '/assets/app.j
         </div>
     </form>
 </div>
+<script src="assets/qrcode.js"></script>
 <script src="assets/app.js?v=<?= htmlspecialchars($scriptVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 </body>
 </html>

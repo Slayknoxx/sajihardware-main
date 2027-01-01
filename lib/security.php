@@ -41,7 +41,7 @@ function security_send_headers(): void
     header('X-Frame-Options: SAMEORIGIN');
     header('Referrer-Policy: same-origin');
     header('Permissions-Policy: geolocation=(), microphone=(), camera=()');
-    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://api.qrserver.com; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
+    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
 }
 
 function security_normalize_ip(string $ip): ?string
@@ -248,6 +248,18 @@ function security_require_supervisor_credentials(array $payload = [], string $pu
         ], 403);
     }
 
+    // Same lockout as login, counted separately so that a cashier's guesses
+    // cannot also lock the supervisor out of signing in.
+    $attemptKey = 'supervisor:' . $username;
+    $ip = security_client_ip();
+    $lockedSeconds = security_login_lock_seconds($attemptKey, $ip);
+    if ($lockedSeconds > 0) {
+        json_response([
+            'error' => 'Too many failed attempts. Try again in ' . (int)ceil($lockedSeconds / 60) . ' minute(s).',
+            'code' => 'LOCKED',
+        ], 429);
+    }
+
     $stmt = db()->prepare("SELECT id, username, full_name, role, password_hash
         FROM users
         WHERE username = ? AND active = 1 AND role IN ('ADMIN', 'MANAGER')
@@ -255,12 +267,15 @@ function security_require_supervisor_credentials(array $payload = [], string $pu
     $stmt->execute([$username]);
     $row = $stmt->fetch();
     if (!$row || !verify_password_local($password, (string)$row['password_hash'])) {
+        security_record_login($attemptKey, $ip, false);
         app_log('Supervisor authorization failed for ' . $purpose . ' by ' . ($_SESSION['user']['username'] ?? 'unknown'));
         json_response([
             'error' => 'Invalid ADMIN or MANAGER username or password.',
             'code' => 'SUPERVISOR_AUTH_FAILED',
         ], 403);
     }
+
+    security_record_login($attemptKey, $ip, true);
 
     return [
         'id' => (int)$row['id'],

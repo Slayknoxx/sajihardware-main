@@ -617,13 +617,6 @@ try {
         json_response(['ok' => true]);
     }
 
-    if ($action === 'etims_summary') {
-        require_role(['ADMIN','MANAGER']);
-        $rows = db()->query("SELECT etims_status, COUNT(*) count, COALESCE(SUM(total),0) total FROM sales WHERE status='COMPLETED' GROUP BY etims_status")->fetchAll();
-        $rates = array_map('floatval', array_column(db()->query('SELECT DISTINCT vat_rate FROM products ORDER BY vat_rate')->fetchAll(), 'vat_rate'));
-        json_response(['vat_rate' => count($rates) === 1 ? $rates[0] : null, 'vat_rates' => $rates, 'rows' => $rows]);
-    }
-
     if ($action === 'stock_analytics') {
         require_role(['ADMIN','MANAGER']);
         $rows = db()->query('SELECT COALESCE(s.name, "Unassigned") supplier_name, p.name product, p.supplied_quantity total_units_supplied, p.quantity units_available_in_stock, COALESCE(SUM(CASE WHEN sa.status="COMPLETED" THEN si.quantity ELSE 0 END),0) units_sold, p.supplied_quantity - COALESCE(SUM(CASE WHEN sa.status="COMPLETED" THEN si.quantity ELSE 0 END),0) remaining_units FROM products p LEFT JOIN suppliers s ON s.id=p.supplier_id LEFT JOIN sale_items si ON si.product_id=p.id LEFT JOIN sales sa ON sa.id=si.sale_id GROUP BY p.id, supplier_name, p.name, p.supplied_quantity, p.quantity ORDER BY supplier_name, p.name')->fetchAll();
@@ -646,7 +639,7 @@ try {
         $subtotal = 0;
         $items = [];
         foreach ($cart as $item) {
-            $stmt = $pdo->prepare('SELECT id, name, selling_price, vat_rate FROM products WHERE id=?');
+            $stmt = $pdo->prepare('SELECT id, name, selling_price FROM products WHERE id=?');
             $stmt->execute([(int)($item['id'] ?? 0)]);
             $product = $stmt->fetch();
             $quantity = filter_var($item['qty'] ?? null, FILTER_VALIDATE_INT);
@@ -671,7 +664,7 @@ try {
                 ? $discount - $discountAllocated
                 : intdiv($discount * $lineTotal, max(1, $subtotal));
             $discountAllocated += $lineDiscount;
-            $rate = max(0.0, min(1.0, (float)$product['vat_rate']));
+            $rate = VAT_RATE;
             $tax += (int)round(($lineTotal - $lineDiscount) * $rate / (1 + $rate), 0, PHP_ROUND_HALF_UP);
         }
         $total = $subtotal - $discount;
@@ -801,7 +794,7 @@ try {
             }
             $receipt = receipt_no();
             $changeDue = $paymentMethod === 'Cash' ? $amountPaid - $totalCents : 0;
-            $effectiveVatRate = $totalCents > (int)$quote['tax'] ? (int)$quote['tax'] / ($totalCents - (int)$quote['tax']) : 0.0;
+            $effectiveVatRate = VAT_RATE;
             $branchId = null;
             $branchStmt = $pdo->prepare('SELECT id FROM branches WHERE name = ?');
             $branchStmt->execute([(string)($user['branch'] ?? '')]);
@@ -809,8 +802,8 @@ try {
             if ($foundBranch !== false) {
                 $branchId = (int)$foundBranch;
             }
-            $pdo->prepare('INSERT INTO sales(receipt_no, customer_id, customer_name, payment_method, subtotal, tax, discount, total, amount_paid, change_due, status, etims_status, cashier_name, created_by, quotation_id, paid_at, vat_amount, vat_rate, branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-                ->execute([$receipt, $quote['customer_id'], $quote['customer_name'], $paymentMethod, $quote['subtotal'], $quote['tax'], $quote['discount'], $totalCents, $amountPaid, $changeDue, 'COMPLETED', 'PENDING', $user['full_name'] ?: $user['username'], $user['id'], $quotationId, date('Y-m-d H:i:s'), $quote['tax'], $effectiveVatRate, $branchId]);
+            $pdo->prepare('INSERT INTO sales(receipt_no, customer_id, customer_name, payment_method, subtotal, tax, discount, total, amount_paid, change_due, status, cashier_name, created_by, quotation_id, paid_at, vat_amount, vat_rate, branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                ->execute([$receipt, $quote['customer_id'], $quote['customer_name'], $paymentMethod, $quote['subtotal'], $quote['tax'], $quote['discount'], $totalCents, $amountPaid, $changeDue, 'COMPLETED', $user['full_name'] ?: $user['username'], $user['id'], $quotationId, date('Y-m-d H:i:s'), $quote['tax'], $effectiveVatRate, $branchId]);
             $saleId = (int)$pdo->lastInsertId();
             if ($creditCents > 0) {
                 $pdo->prepare('UPDATE customers SET balance = balance + ? WHERE id = ?')
@@ -991,9 +984,23 @@ try {
         if (strlen((string)($d['password'] ?? '')) < 10) {
             json_response(['error' => 'Password must be at least 10 characters'], 400);
         }
+        $newUsername = trim((string)($d['username'] ?? ''));
+        $fullName = trim((string)($d['full_name'] ?? ''));
+        $role = (string)($d['role'] ?? '');
+        if ($newUsername === '' || $fullName === '') {
+            json_response(['error' => 'Username and full name are required'], 400);
+        }
+        if (!in_array($role, ['ADMIN', 'MANAGER', 'EMPLOYEE'], true)) {
+            json_response(['error' => 'Role must be Admin, Manager or Employee'], 400);
+        }
+        $taken = db()->prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE');
+        $taken->execute([$newUsername]);
+        if ($taken->fetchColumn() !== false) {
+            json_response(['error' => 'That username is already taken'], 409);
+        }
         db()->prepare('INSERT INTO users(username, full_name, password_hash, role, branch, must_change_password) VALUES(?,?,?,?,?,1)')
-            ->execute([$d['username'], $d['full_name'], hash_password_local((string)$d['password']), $d['role'], $d['branch'] ?? 'Main']);
-        audit($user['username'], 'CREATE_USER', $d['username']);
+            ->execute([$newUsername, $fullName, hash_password_local((string)$d['password']), $role, $d['branch'] ?? 'Main']);
+        audit($user['username'], 'CREATE_USER', $newUsername);
         json_response(['ok' => true]);
     }
 
@@ -1177,7 +1184,7 @@ try {
             $lines = [];
             $subtotalCents = 0;
             foreach ($cart as $productId => $quantity) {
-                $stmt = $pdo->prepare('SELECT id, name, selling_price, buying_price, vat_rate FROM products WHERE id = ?');
+                $stmt = $pdo->prepare('SELECT id, name, selling_price, buying_price FROM products WHERE id = ?');
                 $stmt->execute([$productId]);
                 $product = $stmt->fetch();
                 if (!$product) {
@@ -1214,10 +1221,10 @@ try {
                     ? $discountCents - $allocatedDiscount
                     : intdiv($discountCents * $line['line_cents'], max(1, $subtotalCents));
                 $allocatedDiscount += $lineDiscount;
-                $rate = max(0.0, min(1.0, (float)$line['product']['vat_rate']));
+                $rate = VAT_RATE;
                 $taxCents += (int)round(($line['line_cents'] - $lineDiscount) * $rate / (1 + $rate), 0, PHP_ROUND_HALF_UP);
             }
-            $effectiveVatRate = $totalCents > $taxCents ? $taxCents / ($totalCents - $taxCents) : 0.0;
+            $effectiveVatRate = VAT_RATE;
             $amountPaidCents = 0;
             if ($paymentMethod === 'Cash') {
                 $amountPaidCents = $amountPaidInput > 0 ? $amountPaidInput : $totalCents;
@@ -1255,20 +1262,8 @@ try {
 
             $receipt = receipt_no();
 
-            require_once __DIR__ . '/api/VsculEtims.php';
-            $vscu = new VsculEtims(KRA_PIN, VSCU_SERIAL, VSCU_VERIFICATION_KEY, VSCU_DEVICE_ID, ETIMS_SANDBOX);
-            $etimsUniqueId = $vscu->generateEtimsUniqueId();
-            $etimsTransactionId = $vscu->generateEtimsTransactionId();
-            $etimsStatus = ETIMS_ENABLED ? 'PENDING' : 'EXEMPTED';
-            $qrCodeData = $vscu->generateQRCode([
-                'receipt_no' => $receipt,
-                'created_at' => date('Y-m-d H:i:s'),
-                'total' => money_minor_to_major($totalCents),
-                'tax' => money_minor_to_major($taxCents),
-            ]);
-
-            $pdo->prepare('INSERT INTO sales(receipt_no, customer_id, customer_name, payment_method, subtotal, tax, discount, total, amount_paid, change_due, status, cashier_name, created_by, paid_at, vat_amount, vat_rate, etims_status, etims_unique_id, etims_transaction_id, kra_pin, invoice_type, etims_qr_code, branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-                ->execute([$receipt, $customerId, $customerName, $paymentMethod, $subtotalCents, $taxCents, $discountCents, $totalCents, $amountPaidCents, $changeCents, 'COMPLETED', $user['full_name'] ?: $user['username'], $user['id'], date('Y-m-d H:i:s'), $taxCents, $effectiveVatRate, $etimsStatus, $etimsUniqueId, $etimsTransactionId, KRA_PIN, 'NORMAL', $qrCodeData, $branchId]);
+            $pdo->prepare('INSERT INTO sales(receipt_no, customer_id, customer_name, payment_method, subtotal, tax, discount, total, amount_paid, change_due, status, cashier_name, created_by, paid_at, vat_amount, vat_rate, branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                ->execute([$receipt, $customerId, $customerName, $paymentMethod, $subtotalCents, $taxCents, $discountCents, $totalCents, $amountPaidCents, $changeCents, 'COMPLETED', $user['full_name'] ?: $user['username'], $user['id'], date('Y-m-d H:i:s'), $taxCents, $effectiveVatRate, $branchId]);
             $saleId = (int)$pdo->lastInsertId();
             if ($creditCents > 0 && $customer !== null) {
                 $pdo->prepare('UPDATE customers SET balance = balance + ? WHERE id = ?')
@@ -1398,53 +1393,8 @@ try {
             $i->execute([$id]);
             $items = $i->fetchAll();
         }
-        
-        // Generate QR code if not already present
-        $qrCode = null;
-        if ($sale && !$sale['etims_qr_code']) {
-            require_once __DIR__ . '/api/VsculEtims.php';
-            $vscu = new VsculEtims(KRA_PIN, VSCU_SERIAL, VSCU_VERIFICATION_KEY, VSCU_DEVICE_ID, ETIMS_SANDBOX);
-            $qrSale = $sale;
-            $qrSale['total'] = money_minor_to_major($sale['total']);
-            $qrSale['tax'] = money_minor_to_major($sale['tax']);
-            $qrCode = $vscu->generateQRCode($qrSale);
-            // Update sale with QR code
-            db()->prepare('UPDATE sales SET etims_qr_code = ? WHERE id = ?')->execute([$qrCode, $id]);
-            $sale['etims_qr_code'] = $qrCode;
-        }
-        
+
         json_response(['sale' => $sale, 'items' => $items, 'company' => company_profile()]);
-    }
-    
-    if ($action === 'generate_qr') {
-        $qrUser = require_login();
-        $id = (int)($_GET['sale_id'] ?? 0);
-        $stmt = db()->prepare('SELECT * FROM sales WHERE id = ?');
-        $stmt->execute([$id]);
-        $sale = $stmt->fetch();
-        if (!$sale) {
-            json_response(['error' => 'Sale not found'], 404);
-        }
-        if (!security_user_can_access_sale($qrUser, $sale)) {
-            json_response(['error' => 'Sale not found'], 404);
-        }
-        
-        require_once __DIR__ . '/api/VsculEtims.php';
-        $vscu = new VsculEtims(KRA_PIN, VSCU_SERIAL, VSCU_VERIFICATION_KEY, VSCU_DEVICE_ID, ETIMS_SANDBOX);
-        
-        $qrSale = $sale;
-        $qrSale['total'] = money_minor_to_major($sale['total']);
-        $qrSale['tax'] = money_minor_to_major($sale['tax']);
-        $qrData = $vscu->generateQRCode($qrSale);
-        
-        // Generate QR code image using a free QR library or service
-        // For now, we'll return the data and let frontend generate the QR
-        $qrCodeUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' . urlencode($qrData);
-        
-        // Update sale with QR code URL
-        db()->prepare('UPDATE sales SET etims_qr_code = ?, etims_qr_url = ? WHERE id = ?')->execute([$qrData, $qrCodeUrl, $id]);
-        
-        json_response(['ok' => true, 'qr_data' => $qrData, 'qr_url' => $qrCodeUrl]);
     }
 
     if ($action === 'hold_sale') {

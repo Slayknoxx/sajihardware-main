@@ -104,7 +104,7 @@ try {
         'supplier_id' => (string)$supplierId,
         'buying_price' => '700',
         'selling_price' => '800',
-        'vat_rate' => '0.16',
+        'vat_rate' => '0.05',
         'quantity' => '14',
         'supplied_quantity' => '12',
         'reorder_level' => '6',
@@ -118,6 +118,7 @@ try {
     check('product stock quantity updated', (int)$current['quantity'] === 14, (string)$current['quantity']);
     check('product supplied quantity updated', (int)$current['supplied_quantity'] === 12, (string)$current['supplied_quantity']);
     check('product reorder level updated', (int)$current['reorder_level'] === 6, (string)$current['reorder_level']);
+    check('product VAT stays fixed at 16%', abs((float)$current['vat_rate'] - VAT_RATE) < 0.000001, (string)$current['vat_rate']);
     check('product image path updated', $current['image_path'] === 'images/cement.png', (string)$current['image_path']);
 
     $movement = $pdo->prepare("SELECT quantity_delta, reason, reference FROM stock_movements WHERE product_id = ? AND reason = 'ADJUSTMENT' ORDER BY id DESC LIMIT 1");
@@ -178,18 +179,6 @@ try {
         $negative = $e->getMessage();
     }
     check('negative price is rejected', str_contains($negative, 'cannot be negative'), $negative);
-
-    $badVat = '';
-    try {
-        admin_product_update($admin, [
-            'id' => $productId, 'sku' => 'AE-001', 'name' => 'Vat', 'category' => 'X',
-            'buying_price' => '100', 'selling_price' => '200', 'vat_rate' => '0.5x',
-            'quantity' => '1', 'supplied_quantity' => '1', 'reorder_level' => '0',
-        ]);
-    } catch (InvalidArgumentException $e) {
-        $badVat = $e->getMessage();
-    }
-    check('non-numeric VAT rate is rejected', str_contains($badVat, 'VAT rate'), $badVat);
 
     $badSupplier = '';
     try {

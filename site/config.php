@@ -133,7 +133,6 @@ return [
                 'Everything in Business',
                 'Unlimited tills and branches',
                 'Per-branch stock and sales views',
-                'KRA eTIMS / VSCU integration setup',
                 'Guided onboarding & staff training',
                 'Priority on-site support options',
                 'Data migration from Excel or old POS',
@@ -143,7 +142,6 @@ return [
 
     // Add-ons are quoted after purchase, shown on the pricing section.
     'addons' => [
-        ['name' => 'KRA eTIMS / VSCU setup', 'price' => 'from KES 10,000'],
         ['name' => 'On-site training & data migration', 'price' => 'from KES 7,500'],
         ['name' => 'USB barcode scanner & thermal printer', 'price' => 'from KES 12,500'],
     ],

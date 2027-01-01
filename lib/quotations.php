@@ -106,10 +106,6 @@ function quotation_update(array $user, array $input): array
                 $unitPrice = (int)$product['selling_price'];
             }
 
-            $vatStmt = $pdo->prepare('SELECT vat_rate FROM products WHERE id = ?');
-            $vatStmt->execute([$productId]);
-            $vatRate = max(0.0, min(1.0, (float)($vatStmt->fetchColumn() ?: 0)));
-
             $lines[] = [
                 'id' => $lineId !== false && $lineId > 0 ? (int)$lineId : null,
                 'product_id' => $productId,
@@ -117,7 +113,6 @@ function quotation_update(array $user, array $input): array
                 'quantity' => (int)$quantity,
                 'unit_price' => $unitPrice,
                 'total' => $unitPrice * (int)$quantity,
-                'vat_rate' => $vatRate,
             ];
         }
 
@@ -142,7 +137,7 @@ function quotation_update(array $user, array $input): array
                 ? $discount - $discountAllocated
                 : intdiv($discount * $line['total'], max(1, $subtotal));
             $discountAllocated += $lineDiscount;
-            $rate = (float)$line['vat_rate'];
+            $rate = VAT_RATE;
             $tax += (int)round(($line['total'] - $lineDiscount) * $rate / (1 + $rate), 0, PHP_ROUND_HALF_UP);
         }
         $total = $subtotal - $discount;

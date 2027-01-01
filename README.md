@@ -44,7 +44,7 @@ Dukani POS is a local web-based point-of-sale system for shops. It uses PHP, HTM
   `public/assets/dukani-logo.png`).
 - Admin, Manager, and Employee login roles, with a forced password-change screen for the default admin password and for new/reset temporary passwords.
 - Admin user creation, employee records, branches, customers, suppliers, expenses, reports, sync queue, audit logs, and backups. Backup restore is staged with automatic rollback and preserves the active license, setup/branding, security settings, and restoring admin session.
-- Business analytics with selectable periods, comparisons, revenue trends, top products and cashiers, payment mix, inventory, expenses, sales mix, customers, and eTIMS compliance.
+- Business analytics with selectable periods, comparisons, revenue trends, top products and cashiers, payment mix, inventory, expenses, sales mix, and customers.
 - VAT Return card with taxable sales, output VAT, input VAT from purchases and stock expenses, VAT payable or credit, the 20th-of-next-month filing date, and CSV export for Admins and Managers.
 - Collapsible sidebar that remembers its state and switches to an icon rail on narrow or split windows.
 - Restocking from the Products page, with an optional buying-price update and a visible stock movement ledger.
@@ -52,8 +52,8 @@ Dukani POS is a local web-based point-of-sale system for shops. It uses PHP, HTM
 - Returns recorded against a receipt line with quantity caps, automatic restocking, and a recent-returns table.
 - Credit sales on a saved customer balance, customer payments with oldest-first settlement, receivables ageing on Analytics and Cash Flow, and supplier credit from purchase-order receiving with a supplier payments form.
 - Cash shift reconciliation: opening float, expected cash from the cashier's cash sales plus cash income minus cash expenses, declared cash, and variance, with shift history on Cash Flow.
-- Editing an existing product's selling price, buying price, VAT rate, category, supplier, and reorder level without changing stock; completed sales keep their original price snapshots.
-- Admin-only full-field editing on the Admin page: every product column (SKU, barcode, images, warehouse, stock quantity, supplied quantity, prices, VAT, supplier) and every customer and supplier column (name, phone, email, KRA PIN, credit/owed balance), with changes written to the audit log and stock adjustments recorded as movements.
+- Editing an existing product's selling price, buying price, category, supplier, and reorder level without changing stock; completed sales keep their original price snapshots.
+- Admin-only full-field editing on the Admin page: every product column (SKU, barcode, images, warehouse, stock quantity, supplied quantity, prices, supplier) and every customer and supplier column (name, phone, email, KRA PIN, credit/owed balance), with changes written to the audit log and stock adjustments recorded as movements.
 - Per-line cost snapshots at checkout so historical gross profit stays stable when buying prices change, plus per-branch sales analytics.
 - Employee accounts are limited to Sales, the product catalogue, Quotations, and Settings — no Dashboard, Customers & Suppliers, or product-entry form.
 - SQLite database stored locally in `data/dukani_pos.sqlite3`, with WAL mode for better safety and concurrency.
@@ -202,11 +202,7 @@ php -c "%~dp0php-runtime.ini" -S 127.0.0.1:8000 "%~dp0router.php"
 ```text
 dukani_hardware_pos_web/
   api.php                  JSON API for login, sales, products, reports, backups
-  api/
-    VsculEtims.php         KRA eTIMS / VSCU helper
-    migrations/
-      001_add_etims_fields.sql
-  config.php               Company details, integration placeholders
+  config.php               Company details, fixed VAT rate
   lib.php                  SQLite connection, schema, auth helpers, backups
   router.php               Router for the built-in server with traversal guard
   lib/

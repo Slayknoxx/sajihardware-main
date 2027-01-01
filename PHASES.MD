@@ -209,7 +209,7 @@ credential reset.
   VAT collected), top products by revenue and units, top cashiers, inventory,
   expenses by category (the Expenses form plus manual cash-movement expenses)
   using a fixed 21-line chart of accounts, category and brand sales mix,
-  customer counts with top customers, and an eTIMS compliance strip. Admins
+  customer counts with top customers. Admins
   also see the period's individual expense entries with an Edit action, so a
   wrong category or amount can be fixed without leaving the report.
 - Cost-derived figures — gross profit, gross margin, inventory at cost, and
@@ -240,8 +240,8 @@ php -c .\php-runtime.ini tests\analytics_smoke.php
 
 Covers period maths (including quarter/last-month/custom ranges), shop-local day
 boundaries, confirmed-money filtering, comparison deltas, cost-permission gating,
-breakdowns (including manual cash-movement expenses), compliance counts, and
-empty-period behavior. 51 checks.
+breakdowns (including manual cash-movement expenses), and empty-period
+behavior. 51 checks.
 
 ## Phase 4 — Completed
 
@@ -321,7 +321,7 @@ history, role checks, and the analytics inventory link. 38 checks.
   system health, and audit history stay hidden and API-protected for admins.
   The duplicate expenses table was removed from the Admin page.
 - **Products** rows have an **Edit** action for ADMIN and MANAGER. It changes
-  the selling price, buying price, VAT rate, name, SKU, category, brand, branch,
+  the selling price, buying price, name, SKU, category, brand, branch,
   supplier, and reorder level while leaving stock quantity, supplied quantity,
   and stock movements untouched. Buying price is only shown and changed for
   roles with `cost.view`, so managers keep an unseen cost intact. Completed
@@ -485,7 +485,7 @@ API role gates (15 checks).
 - The Admin page has an **Edit products & suppliers** panel (admins only).
   Pick a product and every column is editable: SKU, barcode, name, category,
   brand, image paths, warehouse, branch, supplier, buying and selling prices,
-  VAT rate, reorder level, stock quantity, and supplied quantity. A stock
+  reorder level, stock quantity, and supplied quantity. A stock
   quantity change is recorded as an `ADJUSTMENT` movement with the note as the
   reference, so the movement ledger stays truthful.
 - Suppliers can be edited the same way: name, phone, email, KRA PIN, and the

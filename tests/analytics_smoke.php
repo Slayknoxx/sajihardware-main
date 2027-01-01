@@ -57,9 +57,7 @@ function seed_sale(
     string $cashier = 'Test Cashier',
     int $discount = 0,
     ?int $customerId = null,
-    string $customerName = 'Walk-in Customer',
-    string $etimsStatus = 'PENDING',
-    float $vatRate = 0.16
+    string $customerName = 'Walk-in Customer'
 ): int {
     $pdo = db();
     $subtotal = 0;
@@ -75,21 +73,21 @@ function seed_sale(
             ? $discount - $allocated
             : intdiv($discount * $lineTotal, max(1, $subtotal));
         $allocated += $lineDiscount;
-        $tax += (int)round(($lineTotal - $lineDiscount) * $vatRate / (1 + $vatRate), 0, PHP_ROUND_HALF_UP);
+        $tax += (int)round(($lineTotal - $lineDiscount) * VAT_RATE / (1 + VAT_RATE), 0, PHP_ROUND_HALF_UP);
     }
     $total = $subtotal - $discount;
 
     $stmt = $pdo->prepare(
         'INSERT INTO sales(receipt_no, customer_id, customer_name, payment_method, subtotal, tax, discount, total,
-            amount_paid, change_due, status, etims_status, cashier_name, created_by, created_at,
+            amount_paid, change_due, status, cashier_name, created_by, created_at,
             paid_at, vat_amount, vat_rate)
-         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
     );
     $stmt->execute([
         $receipt, $customerId, $customerName, $payment, $subtotal, $tax, $discount, $total,
         $payment === 'Cash' ? $total : 0, 0, $status,
-        $etimsStatus, $cashier, 1, $createdAtUtc,
-        $status === 'COMPLETED' ? $createdAtUtc : null, $tax, $vatRate,
+        $cashier, 1, $createdAtUtc,
+        $status === 'COMPLETED' ? $createdAtUtc : null, $tax, VAT_RATE,
     ]);
     $saleId = (int)$pdo->lastInsertId();
     $item = $pdo->prepare('INSERT INTO sale_items(sale_id, product_id, product_name, quantity, unit_price, total) VALUES(?,?,?,?,?,?)');
@@ -229,10 +227,9 @@ try {
     check('VAT collected stays in the money section', (int)$report['money']['vat'] === 50207, (string)($report['money']['vat'] ?? 'missing'));
     check('inventory low/out counts are present', $report['inventory']['low_stock'] === 0 && $report['inventory']['out_of_stock'] === 0);
 
-    // --- Compliance -------------------------------------------------------
-    check('compliance counts completed sales only', (int)$report['compliance']['pending'] === 4, (string)$report['compliance']['pending']);
-    check('compliance backlog spans all pending sales', (int)$report['compliance']['backlog']['count'] === 8, (string)$report['compliance']['backlog']['count']);
-    check('compliance backlog has an age', $report['compliance']['backlog']['oldest_days'] !== null);
+    // --- Compliance removal -----------------------------------------------
+    check('analytics no longer reports eTIMS compliance', !array_key_exists('compliance', $report));
+    check('analytics still reports the VAT return', isset($report['vat_return']['taxable_sales']));
 
     // --- MTD comparison to last year -------------------------------------
     $mtdReport = analytics_report($admin, ['period' => 'mtd']);

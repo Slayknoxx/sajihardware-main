@@ -139,13 +139,6 @@ define('LOGO_WEB_PATH', 'assets/dukani-logo.png');
 define('UPLOAD_PATH', (string)env_value('DUKANI_UPLOAD_PATH', BASE_PATH . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR . 'uploads'));
 define('UPLOAD_WEB_PREFIX', 'uploads');
 
-define('ETIMS_ENABLED', env_bool('ETIMS_ENABLED', false));
-define('KRA_PIN', env_value('KRA_PIN', 'YOUR_KRA_PIN_HERE'));
-define('VSCU_SERIAL', env_value('VSCU_SERIAL', 'VSCU_SERIAL_NUMBER'));
-define('VSCU_VERIFICATION_KEY', env_value('VSCU_VERIFICATION_KEY', 'your-long-random-verification-key'));
-define('VSCU_DEVICE_ID', env_value('VSCU_DEVICE_ID', 'device-unique-id'));
-define('ETIMS_SANDBOX', env_bool('ETIMS_SANDBOX', false));
-
 define('ENABLE_RECEIPT_ENCRYPTION', true);
 define('ENABLE_RECEIPT_SIGNING', true);
 define('RECEIPT_SIGNATURE_ALGORITHM', 'sha256');
@@ -158,48 +151,3 @@ define('LICENSE_GRACE_DAYS', env_int('LICENSE_GRACE_DAYS', 7));
 // Optional hybrid check-in server. When empty the app works fully offline.
 define('LICENSE_SERVER_URL', env_value('LICENSE_SERVER_URL', ''));
 define('LICENSE_CHECKIN_HOURS', env_int('LICENSE_CHECKIN_HOURS', 24));
-
-define('ETIMS_CONFIG', [
-    'enabled' => ETIMS_ENABLED,
-    'base_url' => env_value('ETIMS_BASE_URL', 'ADD_ETIMS_BASE_URL'),
-    'pin' => KRA_PIN,
-    'branch_id' => env_value('ETIMS_BRANCH_ID', '01'),
-    'device_serial' => VSCU_SERIAL,
-]);
-
-function config_is_placeholder_value(mixed $value): bool
-{
-    if (!is_scalar($value) && $value !== null) {
-        return false;
-    }
-    $text = trim((string)$value);
-    if ($text === '') {
-        return false;
-    }
-
-    $upper = strtoupper($text);
-    foreach (['YOUR_', 'PASTE_', 'ADD_', 'CHANGE_', 'HTTPS://YOUR-', 'YOUR-NGROK-URL.EXAMPLE'] as $needle) {
-        if (str_contains($upper, $needle)) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-function validate_runtime_configuration(): void
-{
-    if (ETIMS_ENABLED) {
-        foreach (['KRA_PIN', 'VSCU_SERIAL', 'VSCU_VERIFICATION_KEY', 'VSCU_DEVICE_ID'] as $setting) {
-            if (config_is_placeholder_value(constant($setting))) {
-                throw new RuntimeException("ETIMS is enabled but {$setting} is still set to a placeholder value. Update the settings in .env or config.php.");
-            }
-        }
-
-        if (config_is_placeholder_value(ETIMS_CONFIG['base_url'])) {
-            throw new RuntimeException('ETIMS is enabled but ETIMS_BASE_URL is unset or still points to a placeholder value.');
-        }
-    }
-}
-
-validate_runtime_configuration();

@@ -66,7 +66,7 @@ try {
 
     $productA = insert_product($pdo, 'QTA', 'Snapshot Product A', 10000, 0.16);
     $productB = insert_product($pdo, 'QTB', 'Snapshot Product B', 5000, 0.0);
-    $productC = insert_product($pdo, 'QTC', 'Current Product C', 20000, 0.16);
+    $productC = insert_product($pdo, 'QTC', 'Current Product C', 20000, 0.0);
 
     $quoteId = insert_quote($pdo, (int)$admin['id'], 'DRAFT', 1000);
     $pdo->prepare('INSERT INTO quotation_items(quotation_id, product_id, product_name, quantity, unit_price, total) VALUES(?,?,?,?,?,?)')
@@ -96,7 +96,7 @@ try {
     check('KRA PIN is stored', ($result['customer_kra_pin'] ?? '') === 'P051234567X');
     check('subtotal is recalculated', (int)($result['subtotal'] ?? 0) === 50000, (string)($result['subtotal'] ?? 0));
     check('total is recalculated', (int)($result['total'] ?? 0) === 49000, (string)($result['total'] ?? 0));
-    check('VAT is recalculated', (int)($result['tax'] ?? 0) === 6758, (string)($result['tax'] ?? 0));
+    check('VAT is recalculated at the fixed 16% rate regardless of product VAT', (int)($result['tax'] ?? 0) === 6758, (string)($result['tax'] ?? 0));
     check('item count reflects the saved lines', (int)($result['item_count'] ?? 0) === 2);
 
     $quote = $pdo->prepare('SELECT customer_name, customer_kra_pin, subtotal, tax, discount, total FROM quotations WHERE id = ?');

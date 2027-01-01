@@ -24,8 +24,7 @@ if ($path === '/api.php') {
     return true;
 }
 if (str_starts_with($path, '/api/')) {
-    // Files under api/ are internal helpers (eTIMS, migrations) and are never
-    // served directly over HTTP.
+    // Files under api/ are internal helpers and are never served directly over HTTP.
     http_response_code(404);
     echo 'Not found';
     return true;

@@ -73,10 +73,7 @@ function admin_product_update(array $user, array $input): array
         throw new InvalidArgumentException('Product prices cannot be negative.');
     }
 
-    $vatRate = (float)($input['vat_rate'] ?? VAT_RATE);
-    if (!is_numeric($input['vat_rate'] ?? null) || $vatRate < 0 || $vatRate > 1) {
-        throw new InvalidArgumentException('VAT rate must be between 0 and 1 (0.16 = 16%).');
-    }
+    $vatRate = VAT_RATE;
 
     $quantity = filter_var($input['quantity'] ?? null, FILTER_VALIDATE_INT);
     if ($quantity === false || $quantity < 0) {
@@ -162,9 +159,6 @@ function admin_product_update(array $user, array $input): array
         }
         if ($sellingPrice !== (int)$current['selling_price']) {
             $changes[] = $moneyChange('selling price', (int)$current['selling_price'], $sellingPrice);
-        }
-        if (abs($vatRate - (float)$current['vat_rate']) > 0.000001) {
-            $changes[] = 'vat rate ' . $current['vat_rate'] . ' to ' . $vatRate;
         }
         if ($reorderLevel !== (int)$current['reorder_level']) {
             $changes[] = 'reorder level ' . $current['reorder_level'] . ' to ' . $reorderLevel;

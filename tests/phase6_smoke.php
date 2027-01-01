@@ -96,15 +96,15 @@ try {
         $paid = $amountPaid >= 0 ? $amountPaid : $subtotal;
         $stmt = db()->prepare(
             'INSERT INTO sales(receipt_no, customer_id, customer_name, payment_method, subtotal, tax, discount, total,
-                amount_paid, change_due, status, etims_status, cashier_name, created_by, created_at, paid_at,
+                amount_paid, change_due, status, cashier_name, created_by, created_at, paid_at,
                 vat_amount, vat_rate, branch_id)
-             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
         );
         // UTC, matching the schema default and the analytics/shift windows.
         $createdAt = gmdate('Y-m-d H:i:s');
         $stmt->execute([
             $receipt, $customerId, $customerName, $payment, $subtotal, $tax, 0, $subtotal,
-            $paid, 0, 'COMPLETED', 'PENDING', 'Tester', $createdBy ?? 1, $createdAt,
+            $paid, 0, 'COMPLETED', 'Tester', $createdBy ?? 1, $createdAt,
             $createdAt, $tax, 0.16, $branchId,
         ]);
         $saleId = (int)db()->lastInsertId();

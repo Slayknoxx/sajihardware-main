@@ -117,8 +117,8 @@ remains responsible for verifying backups and keeping copies off the machine.
 
 ## 7. Third-Party Services
 
-Optional integrations — including KRA eTIMS/VSCU, payment gateways (such as
-Paystack or Flutterwave), email delivery, and hosting — are provided by third
+Optional integrations - including payment gateways (such as
+Paystack or Flutterwave), email delivery, and hosting - are provided by third
 parties under their own terms and fees. The Licensor configures integrations
 where agreed but does not control and is not responsible for third-party
 services, outages, or charges.

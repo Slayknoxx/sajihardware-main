@@ -15,7 +15,7 @@ function csv_import_catalog(): array
         'products' => [
             'label' => 'Products',
             'file' => 'products-template.csv',
-            'columns' => ['sku', 'barcode', 'name', 'category', 'brand', 'buying_price', 'selling_price', 'vat_rate', 'quantity', 'reorder_level', 'warehouse', 'branch', 'supplier'],
+            'columns' => ['sku', 'barcode', 'name', 'category', 'brand', 'buying_price', 'selling_price', 'quantity', 'reorder_level', 'warehouse', 'branch', 'supplier'],
             'required' => ['sku', 'name', 'category', 'selling_price'],
         ],
         'customers' => [
@@ -200,7 +200,7 @@ function csv_import_validate(string $type, string $csv, string $mode = 'skip'): 
             $category = $value($row, $map, 'category');
             $selling = $value($row, $map, 'selling_price');
             $buying = $value($row, $map, 'buying_price', '0');
-            $vatRate = $value($row, $map, 'vat_rate', (string)VAT_RATE);
+            $vatRate = VAT_RATE;
             $quantity = $value($row, $map, 'quantity', '0');
             $reorder = $value($row, $map, 'reorder_level', '5');
             $supplierName = $value($row, $map, 'supplier');
@@ -210,7 +210,6 @@ function csv_import_validate(string $type, string $csv, string $mode = 'skip'): 
             if ($category === '') $rowErrors[] = 'category is required';
             if ($selling === '' || !is_numeric($selling) || (float)$selling < 0) $rowErrors[] = 'selling_price must be a non-negative number';
             if (!is_numeric($buying) || (float)$buying < 0) $rowErrors[] = 'buying_price must be a non-negative number';
-            if (!is_numeric($vatRate) || (float)$vatRate < 0 || (float)$vatRate > 1) $rowErrors[] = 'vat_rate must be between 0 and 1';
             if (!is_numeric($quantity) || (int)$quantity < 0) $rowErrors[] = 'quantity must be a non-negative whole number';
             if (!is_numeric($reorder) || (int)$reorder < 0) $rowErrors[] = 'reorder_level must be a non-negative whole number';
 

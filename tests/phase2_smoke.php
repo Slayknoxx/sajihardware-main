@@ -95,7 +95,7 @@ try {
     $inserted = csv_import_commit('products', $productCsv, 'skip', 'test');
     check('product import inserts', $inserted['insert'] === 2, (string)$inserted['insert']);
     check('product supplier was linked', (int)db()->query('SELECT supplier_id FROM products WHERE sku="IMP-1"')->fetchColumn() > 0);
-    check('CSV imports product VAT rate', (float)db()->query('SELECT vat_rate FROM products WHERE sku="IMP-1"')->fetchColumn() === 0.05);
+    check('CSV import stores the fixed 16% VAT rate', abs((float)db()->query('SELECT vat_rate FROM products WHERE sku="IMP-1"')->fetchColumn() - VAT_RATE) < 0.000001);
 
     // Duplicate handling: skip by default, update when requested.
     $skip = csv_import_commit('products', $productCsv, 'skip', 'test');

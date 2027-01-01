@@ -49,9 +49,9 @@ function product_create(array $user, array $input): array
     $quantity = filter_var($input['quantity'] ?? null, FILTER_VALIDATE_INT);
     $buyingPrice = money_to_minor($input['buying_price'] ?? null);
     $sellingPrice = money_to_minor($input['selling_price'] ?? null);
-    $vatRate = (float)($input['vat_rate'] ?? VAT_RATE);
-    if ($quantity === false || $quantity < 0 || $buyingPrice < 0 || $sellingPrice < 0 || $vatRate < 0 || $vatRate > 1) {
-        throw new InvalidArgumentException('Product quantity, prices, or VAT rate are invalid.');
+    $vatRate = VAT_RATE;
+    if ($quantity === false || $quantity < 0 || $buyingPrice < 0 || $sellingPrice < 0) {
+        throw new InvalidArgumentException('Product quantity or prices are invalid.');
     }
 
     $name = trim((string)($input['name'] ?? ''));
@@ -125,7 +125,7 @@ function product_create(array $user, array $input): array
  * @param array $user  Authenticated user (for the audit trail).
  * @param array $input id, sku, name, category, plus optional brand, barcode,
  *                     image_path, barcode_image_path, warehouse, branch,
- *                     buying_price, selling_price, vat_rate, reorder_level,
+ *                     buying_price, selling_price, reorder_level,
  *                     supplier_id, note.
  * @return array Summary of the update.
  */
@@ -182,18 +182,6 @@ function product_update(array $user, array $input): array
         $buyingPrice = money_to_minor($buyingRaw);
         if ($buyingPrice < 0) {
             throw new InvalidArgumentException('Buying price cannot be negative.');
-        }
-    }
-
-    $vatRate = null;
-    $vatRaw = $input['vat_rate'] ?? null;
-    if ($vatRaw !== null && trim((string)$vatRaw) !== '') {
-        if (!is_numeric($vatRaw)) {
-            throw new InvalidArgumentException('VAT rate must be a number between 0 and 1.');
-        }
-        $vatRate = (float)$vatRaw;
-        if ($vatRate < 0 || $vatRate > 1) {
-            throw new InvalidArgumentException('VAT rate must be between 0 and 1 (0.16 = 16%).');
         }
     }
 
@@ -282,10 +270,7 @@ function product_update(array $user, array $input): array
                 $changes[] = $moneyChange('buying price', (int)$current['buying_price'], $buyingPrice);
             }
         }
-        $effectiveVatRate = $vatRate ?? (float)$current['vat_rate'];
-        if ($vatRate !== null && abs($vatRate - (float)$current['vat_rate']) > 0.000001) {
-            $changes[] = 'vat rate ' . $current['vat_rate'] . ' to ' . $vatRate;
-        }
+        $effectiveVatRate = VAT_RATE;
         $effectiveReorderLevel = $reorderLevel ?? (int)$current['reorder_level'];
         if ($reorderLevel !== null && $reorderLevel !== (int)$current['reorder_level']) {
             $changes[] = 'reorder level ' . $current['reorder_level'] . ' to ' . $reorderLevel;

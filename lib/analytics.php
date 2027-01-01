@@ -590,69 +590,6 @@ function analytics_customers(array $bounds): array
     ];
 }
 
-function analytics_compliance(array $bounds): array
-{
-    $stmt = db()->prepare(
-        "SELECT etims_status AS status, COUNT(*) AS count, COALESCE(SUM(total),0) AS amount
-         FROM sales
-         WHERE status='COMPLETED' AND created_at BETWEEN ? AND ?
-         GROUP BY etims_status
-         ORDER BY count DESC"
-    );
-    $stmt->execute([$bounds['start'], $bounds['end']]);
-    $statuses = $stmt->fetchAll();
-
-    $filed = 0;
-    $pending = 0;
-    $failed = 0;
-    $exempted = 0;
-    $pendingAmount = 0;
-    foreach ($statuses as $row) {
-        $status = strtoupper((string)$row['status']);
-        if ($status === 'PENDING') {
-            $pending += (int)$row['count'];
-            $pendingAmount += (int)$row['amount'];
-        } elseif ($status === 'FAILED') {
-            $failed += (int)$row['count'];
-        } elseif ($status === 'EXEMPTED') {
-            $exempted += (int)$row['count'];
-        } else {
-            $filed += (int)$row['count'];
-        }
-    }
-
-    $backlog = db()->query(
-        "SELECT COUNT(*) AS count, COALESCE(SUM(total),0) AS amount, MIN(created_at) AS oldest
-         FROM sales
-         WHERE status='COMPLETED' AND etims_status='PENDING'"
-    )->fetch() ?: ['count' => 0, 'amount' => 0, 'oldest' => null];
-
-    $oldestDays = null;
-    if (!empty($backlog['oldest'])) {
-        try {
-            $oldest = new DateTimeImmutable((string)$backlog['oldest'], new DateTimeZone('UTC'));
-            $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-            $oldestDays = max(0, (int)$oldest->diff($now)->days);
-        } catch (Throwable $e) {
-            $oldestDays = null;
-        }
-    }
-
-    return [
-        'statuses' => $statuses,
-        'filed' => $filed,
-        'pending' => $pending,
-        'failed' => $failed,
-        'exempted' => $exempted,
-        'pending_amount' => $pendingAmount,
-        'backlog' => [
-            'count' => (int)($backlog['count'] ?? 0),
-            'amount' => (int)($backlog['amount'] ?? 0),
-            'oldest_days' => $oldestDays,
-        ],
-    ];
-}
-
 /**
  * Calculate the VAT Return figures for a reporting period.
  *
@@ -857,7 +794,6 @@ function analytics_report(array $user, array $input): array
         'payment_mix' => analytics_payment_mix($period['bounds']),
         'returns' => returns_totals($period['bounds']),
         'receivables' => receivables_summary(),
-        'compliance' => analytics_compliance($period['bounds']),
         'vat_return' => vat_return_calculate($period['bounds'], $period['end']),
     ];
 }
